@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+*.tsbuildinfo
+
+# Local/runtime data
+data/cache/
+data/bitcoin/
+data/snapshots/
+data/*.zip
+
+# Local configuration
+.env
+
+# Logs and browser test profiles
+*.log
+chrome-test-profile*/
+
+# Local AI tooling
+.codex/
+.codebuddy/
+
+# Operating system and editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

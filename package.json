@@ -1,0 +1,27 @@
+{
+  "name": "hk-derivatives-dashboard",
+  "version": "1.0.0",
+  "private": true,
+  "description": "港股衍生品（牛熊证/窝轮）分析看板",
+  "workspaces": [
+    "client",
+    "server",
+    "shared",
+    "mcp-server"
+  ],
+  "scripts": {
+    "dev": "concurrently --kill-others-on-fail \"npm run dev:server\" \"npm run dev:client\"",
+    "dev:server": "cd server && npm run dev",
+    "dev:client": "cd client && npm run dev",
+    "dev:mcp": "cd mcp-server && npm run dev",
+    "build": "cd client && npm run build",
+    "test": "tsx scripts/regression.ts",
+    "test:mcp-protocol": "node scripts/mcp-protocol-smoke.cjs",
+    "build:mcp": "cd mcp-server && npm run build",
+    "start": "cd server && npm run start",
+    "start:mcp": "cd mcp-server && npm run start"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}
