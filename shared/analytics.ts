@@ -289,6 +289,12 @@ function safeMax(arr: number[]): number {
 
 // ========== 4.3 回收价分布统计 ==========
 
+export const CBBC_CALL_PRICE_BIN_SIZE = 20;
+
+export function hasFixedCbbcCallPriceBins(data: CallPriceDistributionItem[]): boolean {
+  return data.every((item) => item.rangeMax - item.rangeMin === CBBC_CALL_PRICE_BIN_SIZE);
+}
+
 /**
  * 计算自适应区间档距
  * 确保分组数量在 targetBins (10-30) 之间
@@ -333,7 +339,7 @@ export function calcCallPriceDistribution(
   const minPrice = safeMin(prices);
   const maxPrice = safeMax(prices);
 
-  const binSize = calcAdaptiveBinSize(minPrice, maxPrice);
+  const binSize = CBBC_CALL_PRICE_BIN_SIZE;
   const binStart = Math.floor(minPrice / binSize) * binSize;
   const binEnd = Math.max(Math.ceil(maxPrice / binSize) * binSize, binStart + binSize);
 

@@ -3,6 +3,17 @@ import * as echarts from 'echarts';
 import { StrikePriceDistributionItem, DerivativeProduct, ProductType, ProductCategory, TYPE_COLORS } from '@shared/types';
 import ProductDetailModal from '../modals/ProductDetailModal';
 import SnapshotToolbar from './SnapshotToolbar';
+import {
+  BAR_SERIES_INTERACTION,
+  CategoryZoomRange,
+  extractCategoryZoom,
+  getCategoryDataZoom,
+  getCategoryZoomFromChart,
+  OVERLAY_LINE_INTERACTION,
+  resolveCategoryIndex,
+  resolveCategoryZoom,
+  writeCategoryZoom,
+} from './categoryChartUtils';
 
 interface StrikePriceDistributionProps {
   data: StrikePriceDistributionItem[];
@@ -46,10 +57,12 @@ const SERIES_META: SeriesMeta[] = [
 const StrikePriceDistribution: React.FC<StrikePriceDistributionProps> = ({ data, products = [], underlying = null, osPctMin = 0, osPctMax = 100, loading = false }) => {
   const chartRef = useRef<HTMLDivElement>(null);
   const instanceRef = useRef<echarts.ECharts>();
+  const zoomRangeRef = useRef<CategoryZoomRange>();
 
   // 快照数据
   const [snapshotData, setSnapshotData] = useState<StrikePriceDistributionItem[] | null>(null);
   const effectiveData = snapshotData || data;
+  const categoryLabels = effectiveData.map(d => d.rangeLabel);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [modalTitle, setModalTitle] = useState('');
@@ -74,13 +87,24 @@ const StrikePriceDistribution: React.FC<StrikePriceDistributionProps> = ({ data,
     }
 
     const chart = instanceRef.current;
+    const currentZoom = getCategoryZoomFromChart(chart, categoryLabels.length);
+    const zoomRange = resolveCategoryZoom(chart, 'strikeprice', categoryLabels.length, currentZoom || zoomRangeRef.current);
+    zoomRangeRef.current = zoomRange;
+    const handleDataZoom = (params: unknown) => {
+      const next = extractCategoryZoom(params, categoryLabels.length);
+      if (!next) return;
+      zoomRangeRef.current = next;
+      writeCategoryZoom('strikeprice', next);
+    };
+    chart.off('datazoom');
+    chart.on('datazoom', handleDataZoom);
 
     chart.off('click');
     chart.on('click', (params: any) => {
       if (params.componentType !== 'series') return;
       const mapping = SERIES_TYPE_MAP[params.seriesName];
       if (!mapping) return;
-      const idx = params.dataIndex;
+      const idx = resolveCategoryIndex(params, categoryLabels);
       if (idx === undefined || !effectiveData[idx]) return;
       const bin = effectiveData[idx];
       const filtered = products.filter(p =>
@@ -105,7 +129,7 @@ const StrikePriceDistribution: React.FC<StrikePriceDistributionProps> = ({ data,
     }
 
     const v = visibility;
-    const labels = effectiveData.map(d => d.rangeLabel);
+    const labels = categoryLabels;
     const emptyArr = effectiveData.map(() => 0);
 
     const option: echarts.EChartsOption = {
@@ -144,8 +168,9 @@ const StrikePriceDistribution: React.FC<StrikePriceDistributionProps> = ({ data,
         left: 50,
         right: 70,
         top: 50,
-        bottom: 30,
+        bottom: labels.length > 20 ? 58 : 30,
       },
+      dataZoom: getCategoryDataZoom(labels.length, undefined, zoomRange),
       xAxis: {
         type: 'category',
         data: labels,
@@ -173,6 +198,7 @@ const StrikePriceDistribution: React.FC<StrikePriceDistributionProps> = ({ data,
       ],
       series: [
         {
+          ...BAR_SERIES_INTERACTION,
           name: '牛证数量',
           type: 'bar',
           stack: 'strike',
@@ -181,6 +207,7 @@ const StrikePriceDistribution: React.FC<StrikePriceDistributionProps> = ({ data,
           barMaxWidth: 24,
         },
         {
+          ...BAR_SERIES_INTERACTION,
           name: '认购轮数量',
           type: 'bar',
           stack: 'strike',
@@ -189,6 +216,7 @@ const StrikePriceDistribution: React.FC<StrikePriceDistributionProps> = ({ data,
           barMaxWidth: 24,
         },
         {
+          ...BAR_SERIES_INTERACTION,
           name: '熊证数量',
           type: 'bar',
           stack: 'strike',
@@ -197,6 +225,7 @@ const StrikePriceDistribution: React.FC<StrikePriceDistributionProps> = ({ data,
           barMaxWidth: 24,
         },
         {
+          ...BAR_SERIES_INTERACTION,
           name: '认沽轮数量',
           type: 'bar',
           stack: 'strike',
@@ -205,6 +234,7 @@ const StrikePriceDistribution: React.FC<StrikePriceDistributionProps> = ({ data,
           barMaxWidth: 24,
         },
         {
+          ...OVERLAY_LINE_INTERACTION,
           name: '购轮街货(正股数)',
           type: 'line',
           yAxisIndex: 1,
@@ -216,6 +246,7 @@ const StrikePriceDistribution: React.FC<StrikePriceDistributionProps> = ({ data,
           symbolSize: 4,
         },
         {
+          ...OVERLAY_LINE_INTERACTION,
           name: '沽轮街货(正股数)',
           type: 'line',
           yAxisIndex: 1,

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { parseWarrantCSV } from '../server/src/services/csvParser';
-import { calcCallPriceDistribution, calcStrikePriceDistribution } from '../shared/analytics';
+import { CBBC_CALL_PRICE_BIN_SIZE, calcCallPriceDistribution, calcStrikePriceDistribution, hasFixedCbbcCallPriceBins } from '../shared/analytics';
 import { filterProducts } from '../client/src/utils/filter';
 import { DEFAULT_FILTER, DerivativeProduct } from '../shared/types';
 import { hongKongDateString, isIsoDate } from '../shared/date';
@@ -12,6 +12,15 @@ import {
 } from '../shared/bitcoin';
 import { parseAhr999Csv, parseBinanceOhlcRow } from '../server/src/services/bitcoinService';
 import { getPaddedExtent, getVisibleRange, resolveAhr999ChartDate } from '../client/src/components/charts/ahr999ChartUtils';
+import {
+  BAR_SERIES_INTERACTION,
+  DEFAULT_CATEGORY_ZOOM,
+  getCategoryDataZoom,
+  normalizeCategoryZoom,
+  OVERLAY_LINE_INTERACTION,
+  extractCategoryZoom,
+  resolveCategoryIndex,
+} from '../client/src/components/charts/categoryChartUtils';
 import {
   getBitcoinMarkersByDate,
   parseStoredBitcoinMarkers,
@@ -36,6 +45,19 @@ const base: DerivativeProduct = {
 };
 assert.equal(calcCallPriceDistribution([base]).length, 1);
 assert.equal(calcCallPriceDistribution([base])[0].totalCount, 1);
+assert.equal(calcCallPriceDistribution([base])[0].rangeMax - calcCallPriceDistribution([base])[0].rangeMin, CBBC_CALL_PRICE_BIN_SIZE);
+const callPriceSpread = calcCallPriceDistribution([
+  { ...base, code: 'low-call', callPrice: 258 },
+  { ...base, code: 'high-call', callPrice: 820 },
+]);
+assert.ok(callPriceSpread.length > 0);
+assert.equal(callPriceSpread.every((item) => item.rangeMax - item.rangeMin === CBBC_CALL_PRICE_BIN_SIZE), true);
+assert.equal(callPriceSpread[0].rangeMin, 240);
+assert.equal(callPriceSpread[callPriceSpread.length - 1].rangeMax, 820);
+assert.equal(hasFixedCbbcCallPriceBins(callPriceSpread), true);
+assert.equal(hasFixedCbbcCallPriceBins([
+  { ...callPriceSpread[0], rangeLabel: '250-300', rangeMin: 250, rangeMax: 300 },
+]), false);
 assert.equal(calcStrikePriceDistribution([base]).length, 1);
 assert.equal(calcStrikePriceDistribution([base])[0].totalCount, 1);
 
@@ -121,5 +143,26 @@ assert.equal(resolveAhr999ChartDate({ componentType: 'xAxis', value: 1 }, chartD
 assert.equal(resolveAhr999ChartDate({ componentType: 'series', value: ['2021-05-10', 1.2] }, chartDates), '2021-05-10');
 assert.equal(resolveAhr999ChartDate({ name: '高 2021-05-10', data: { markerId: '2021-05-10-high' } }, chartDates), '2021-05-10');
 assert.equal(resolveAhr999ChartDate({ name: 'not-a-date' }, chartDates), undefined);
+assert.deepEqual(DEFAULT_CATEGORY_ZOOM, { start: 0, end: 100 });
+assert.deepEqual(getCategoryDataZoom(20), []);
+const longCategoryZoom = getCategoryDataZoom(41);
+assert.equal(longCategoryZoom.length, 2);
+assert.equal(longCategoryZoom[0].type, 'inside');
+assert.equal(longCategoryZoom[1].type, 'slider');
+assert.equal(longCategoryZoom[0].start, 0);
+assert.equal(longCategoryZoom[0].end, 100);
+const savedCategoryZoom = getCategoryDataZoom(41, 20, { start: 25, end: 75 });
+assert.equal(savedCategoryZoom[0].start, 25);
+assert.equal(savedCategoryZoom[1].end, 75);
+assert.deepEqual(normalizeCategoryZoom({ start: -10, end: 120 }), { start: 0, end: 100 });
+assert.equal(normalizeCategoryZoom({ start: 60, end: 40 }), undefined);
+assert.deepEqual(extractCategoryZoom({ start: 10, end: 80 }, 41), { start: 10, end: 80 });
+assert.deepEqual(extractCategoryZoom({ startValue: 10, endValue: 30 }, 41), { start: 25, end: 75 });
+assert.equal(OVERLAY_LINE_INTERACTION.z > BAR_SERIES_INTERACTION.z, true);
+assert.equal(BAR_SERIES_INTERACTION.silent, false);
+assert.equal(OVERLAY_LINE_INTERACTION.silent, true);
+assert.equal(resolveCategoryIndex({ name: '20-40', dataIndex: 0 }, ['10-20', '20-40']), 1);
+assert.equal(resolveCategoryIndex({ dataIndex: 1 }, ['10-20', '20-40']), 1);
+assert.equal(resolveCategoryIndex({ name: 'missing', dataIndex: 99 }, ['10-20', '20-40']), undefined);
 
 console.log('regression checks passed');

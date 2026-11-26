@@ -3,6 +3,17 @@ import * as echarts from 'echarts';
 import { ListingDateDistributionItem, DerivativeProduct, ProductType, ProductCategory } from '@shared/types';
 import ProductDetailModal from '../modals/ProductDetailModal';
 import SnapshotToolbar from './SnapshotToolbar';
+import {
+  BAR_SERIES_INTERACTION,
+  CategoryZoomRange,
+  extractCategoryZoom,
+  getCategoryDataZoom,
+  getCategoryZoomFromChart,
+  OVERLAY_LINE_INTERACTION,
+  resolveCategoryIndex,
+  resolveCategoryZoom,
+  writeCategoryZoom,
+} from './categoryChartUtils';
 
 interface Props {
   data: ListingDateDistributionItem[];
@@ -42,10 +53,12 @@ const SERIES_META: SeriesMeta[] = [
 const ListingDistributionWarrant: React.FC<Props> = ({ data, products = [], loading = false, underlying = null, osPctMin = 0, osPctMax = 100 }) => {
   const chartRef = useRef<HTMLDivElement>(null);
   const instanceRef = useRef<echarts.ECharts>();
+  const zoomRangeRef = useRef<CategoryZoomRange>();
 
   // 快照状态
   const [snapshotData, setSnapshotData] = useState<ListingDateDistributionItem[] | null>(null);
   const effectiveData = snapshotData || data;
+  const categoryLabels = effectiveData.map(d => d.date);
 
   // 弹框状态
   const [modalOpen, setModalOpen] = useState(false);
@@ -71,6 +84,17 @@ const ListingDistributionWarrant: React.FC<Props> = ({ data, products = [], load
       instanceRef.current = echarts.init(chartRef.current);
     }
     const chart = instanceRef.current;
+    const currentZoom = getCategoryZoomFromChart(chart, categoryLabels.length);
+    const zoomRange = resolveCategoryZoom(chart, 'listing-warrant', categoryLabels.length, currentZoom || zoomRangeRef.current);
+    zoomRangeRef.current = zoomRange;
+    const handleDataZoom = (params: unknown) => {
+      const next = extractCategoryZoom(params, categoryLabels.length);
+      if (!next) return;
+      zoomRangeRef.current = next;
+      writeCategoryZoom('listing-warrant', next);
+    };
+    chart.off('datazoom');
+    chart.on('datazoom', handleDataZoom);
 
     // 柱子点击事件
     chart.off('click');
@@ -82,7 +106,7 @@ const ListingDistributionWarrant: React.FC<Props> = ({ data, products = [], load
       if (sName === '认购证数量') { type = 'call'; typeLabel = '认购证'; }
       else if (sName === '认沽证数量') { type = 'put'; typeLabel = '认沽证'; }
       if (!type) return;
-      const idx = params.dataIndex;
+      const idx = resolveCategoryIndex(params, categoryLabels);
       if (idx === undefined || !effectiveData[idx]) return;
       const date = effectiveData[idx].date;
       const filtered = products.filter(p => p.type === type && p.listingDate === date);
@@ -92,7 +116,7 @@ const ListingDistributionWarrant: React.FC<Props> = ({ data, products = [], load
     });
 
     const v = visibility;
-    const dates = effectiveData.map(d => d.date);
+    const dates = categoryLabels;
     const emptyArr = effectiveData.map(() => 0);
 
     const option: echarts.EChartsOption = {
@@ -126,7 +150,8 @@ const ListingDistributionWarrant: React.FC<Props> = ({ data, products = [], load
         },
       },
       legend: { show: false },
-      grid: { left: 50, right: 80, top: 50, bottom: 30 },
+      grid: { left: 50, right: 80, top: 50, bottom: dates.length > 20 ? 58 : 30 },
+      dataZoom: getCategoryDataZoom(dates.length, undefined, zoomRange),
       xAxis: {
         type: 'category',
         data: dates,
@@ -139,12 +164,12 @@ const ListingDistributionWarrant: React.FC<Props> = ({ data, products = [], load
         { type: 'value', name: '行权价', nameTextStyle: { fontSize: 11, color: '#94a3b8' }, axisLabel: { fontSize: 10, color: '#94a3b8' }, splitLine: { show: false }, axisLine: { lineStyle: { color: '#ea580c' } }, offset: 60 },
       ],
       series: [
-        { name: '认购证数量', type: 'bar', stack: 'listing', data: v.callCount ? effectiveData.map(d => d.callCount) : emptyArr, itemStyle: { color: '#f97316' }, barMaxWidth: 20 },
-        { name: '认沽证数量', type: 'bar', stack: 'listing', data: v.putCount ? effectiveData.map(d => d.putCount) : emptyArr, itemStyle: { color: '#8b5cf6', borderRadius: [2, 2, 0, 0] }, barMaxWidth: 20 },
-        { name: '购轮发行正股数', type: 'line', yAxisIndex: 1, data: v.callIssueQtyShares ? effectiveData.map(d => Math.round(d.callIssueQtyShares)) : emptyArr, smooth: true, lineStyle: { color: '#fb923c', width: 2 }, itemStyle: { color: '#fb923c' }, symbol: 'circle', symbolSize: 4 },
-        { name: '沽轮发行正股数', type: 'line', yAxisIndex: 1, data: v.putIssueQtyShares ? effectiveData.map(d => Math.round(d.putIssueQtyShares)) : emptyArr, smooth: true, lineStyle: { color: '#a78bfa', width: 2 }, itemStyle: { color: '#a78bfa' }, symbol: 'circle', symbolSize: 4 },
-        { name: '购轮券商加权行权价', type: 'line', yAxisIndex: 2, data: v.callIssuerWeightedStrike ? effectiveData.map(d => +d.callIssuerWeightedStrike.toFixed(2)) : emptyArr, smooth: true, lineStyle: { color: '#ea580c', width: 2, type: 'dashed' }, itemStyle: { color: '#ea580c' }, symbol: 'triangle', symbolSize: 5 },
-        { name: '沽轮券商加权行权价', type: 'line', yAxisIndex: 2, data: v.putIssuerWeightedStrike ? effectiveData.map(d => +d.putIssuerWeightedStrike.toFixed(2)) : emptyArr, smooth: true, lineStyle: { color: '#7c3aed', width: 2, type: 'dashed' }, itemStyle: { color: '#7c3aed' }, symbol: 'triangle', symbolSize: 5 },
+        { ...BAR_SERIES_INTERACTION, name: '认购证数量', type: 'bar', stack: 'listing', data: v.callCount ? effectiveData.map(d => d.callCount) : emptyArr, itemStyle: { color: '#f97316' }, barMaxWidth: 20 },
+        { ...BAR_SERIES_INTERACTION, name: '认沽证数量', type: 'bar', stack: 'listing', data: v.putCount ? effectiveData.map(d => d.putCount) : emptyArr, itemStyle: { color: '#8b5cf6', borderRadius: [2, 2, 0, 0] }, barMaxWidth: 20 },
+        { ...OVERLAY_LINE_INTERACTION, name: '购轮发行正股数', type: 'line', yAxisIndex: 1, data: v.callIssueQtyShares ? effectiveData.map(d => Math.round(d.callIssueQtyShares)) : emptyArr, smooth: true, lineStyle: { color: '#fb923c', width: 2 }, itemStyle: { color: '#fb923c' }, symbol: 'circle', symbolSize: 4 },
+        { ...OVERLAY_LINE_INTERACTION, name: '沽轮发行正股数', type: 'line', yAxisIndex: 1, data: v.putIssueQtyShares ? effectiveData.map(d => Math.round(d.putIssueQtyShares)) : emptyArr, smooth: true, lineStyle: { color: '#a78bfa', width: 2 }, itemStyle: { color: '#a78bfa' }, symbol: 'circle', symbolSize: 4 },
+        { ...OVERLAY_LINE_INTERACTION, name: '购轮券商加权行权价', type: 'line', yAxisIndex: 2, data: v.callIssuerWeightedStrike ? effectiveData.map(d => +d.callIssuerWeightedStrike.toFixed(2)) : emptyArr, smooth: true, lineStyle: { color: '#ea580c', width: 2, type: 'dashed' }, itemStyle: { color: '#ea580c' }, symbol: 'triangle', symbolSize: 5 },
+        { ...OVERLAY_LINE_INTERACTION, name: '沽轮券商加权行权价', type: 'line', yAxisIndex: 2, data: v.putIssuerWeightedStrike ? effectiveData.map(d => +d.putIssuerWeightedStrike.toFixed(2)) : emptyArr, smooth: true, lineStyle: { color: '#7c3aed', width: 2, type: 'dashed' }, itemStyle: { color: '#7c3aed' }, symbol: 'triangle', symbolSize: 5 },
       ],
       animationDuration: 600,
     };

@@ -11,6 +11,17 @@ import {
   buildTooltipFormatter,
 } from './expiryDistribution.shared';
 import ProductDetailModal from '../modals/ProductDetailModal';
+import {
+  BAR_SERIES_INTERACTION,
+  CategoryZoomRange,
+  extractCategoryZoom,
+  getCategoryDataZoom,
+  getCategoryZoomFromChart,
+  OVERLAY_LINE_INTERACTION,
+  resolveCategoryIndex,
+  resolveCategoryZoom,
+  writeCategoryZoom,
+} from './categoryChartUtils';
 
 interface Props {
   data: ExpiryDistributionItem[];
@@ -43,6 +54,7 @@ const SERIES_META: SeriesMeta[] = [
 const ExpiryDistributionWarrant: React.FC<Props> = ({ data, products = [], loading = false }) => {
   const chartRef = useRef<HTMLDivElement>(null);
   const instanceRef = useRef<echarts.ECharts>();
+  const zoomRangeRef = useRef<CategoryZoomRange>();
 
   const [visibility, setVisibility] = useState<Record<string, boolean>>(() => {
     const init: Record<string, boolean> = {};
@@ -80,6 +92,18 @@ const ExpiryDistributionWarrant: React.FC<Props> = ({ data, products = [], loadi
       instanceRef.current.group = EXPIRY_DISTRIBUTION_GROUP;
     }
     const chart = instanceRef.current;
+    const dates = data.map(d => d.date);
+    const currentZoom = getCategoryZoomFromChart(chart, dates.length);
+    const zoomRange = resolveCategoryZoom(chart, 'expiry-warrant', dates.length, currentZoom || zoomRangeRef.current);
+    zoomRangeRef.current = zoomRange;
+    const handleDataZoom = (params: unknown) => {
+      const next = extractCategoryZoom(params, dates.length);
+      if (!next) return;
+      zoomRangeRef.current = next;
+      writeCategoryZoom('expiry-warrant', next);
+    };
+    chart.off('datazoom');
+    chart.on('datazoom', handleDataZoom);
 
     // 柱子点击事件（每次 setOption 前先 off 再 on，避免重复绑定）
     chart.off('click');
@@ -91,7 +115,9 @@ const ExpiryDistributionWarrant: React.FC<Props> = ({ data, products = [], loadi
       if (sName === '认购证数量') { type = 'call'; typeLabel = '认购证'; }
       else if (sName === '认沽证数量') { type = 'put'; typeLabel = '认沽证'; }
       if (!type) return; // 仅数量柱子响应
-      const dateKey: string = params.name || '';
+      const dateIndex = resolveCategoryIndex(params, dates);
+      if (dateIndex === undefined) return;
+      const dateKey = dates[dateIndex];
       const isMonth = dateKey.length === 7; // YYYY-MM
       const filtered = products.filter(p => {
         if (p.type !== type) return false;
@@ -108,7 +134,6 @@ const ExpiryDistributionWarrant: React.FC<Props> = ({ data, products = [], loadi
     }
     chart.hideLoading();
 
-    const dates = data.map(d => d.date);
     const v = visibility;
     const emptyArr = dates.map(() => null);
 
@@ -127,7 +152,8 @@ const ExpiryDistributionWarrant: React.FC<Props> = ({ data, products = [], loadi
         formatter: buildTooltipFormatter(),
       },
       legend: { show: false },
-      grid: { left: 65, right: 130, top: 45, bottom: 20 },
+      grid: { left: 65, right: 130, top: 45, bottom: dates.length > 20 ? 58 : 20 },
+      dataZoom: getCategoryDataZoom(dates.length, undefined, zoomRange),
       xAxis: {
         type: 'category',
         data: dates,
@@ -192,6 +218,7 @@ const ExpiryDistributionWarrant: React.FC<Props> = ({ data, products = [], loadi
       series: [
         // 数量柱：认购 + 认沽（堆叠）
         {
+          ...BAR_SERIES_INTERACTION,
           name: '认购证数量',
           type: 'bar',
           stack: 'count',
@@ -201,6 +228,7 @@ const ExpiryDistributionWarrant: React.FC<Props> = ({ data, products = [], loadi
           barMaxWidth: 20,
         },
         {
+          ...BAR_SERIES_INTERACTION,
           name: '认沽证数量',
           type: 'bar',
           stack: 'count',
@@ -211,6 +239,7 @@ const ExpiryDistributionWarrant: React.FC<Props> = ({ data, products = [], loadi
         },
         // 购/沽轮街货总值（点划线）
         {
+          ...OVERLAY_LINE_INTERACTION,
           name: '购轮街货总值',
           type: 'line',
           yAxisIndex: 1,
@@ -222,6 +251,7 @@ const ExpiryDistributionWarrant: React.FC<Props> = ({ data, products = [], loadi
           symbolSize: 4,
         },
         {
+          ...OVERLAY_LINE_INTERACTION,
           name: '沽轮街货总值',
           type: 'line',
           yAxisIndex: 1,
@@ -234,6 +264,7 @@ const ExpiryDistributionWarrant: React.FC<Props> = ({ data, products = [], loadi
         },
         // 购/沽轮街货(正股数) 实线
         {
+          ...OVERLAY_LINE_INTERACTION,
           name: '购轮街货(正股数)',
           type: 'line',
           yAxisIndex: 2,
@@ -245,6 +276,7 @@ const ExpiryDistributionWarrant: React.FC<Props> = ({ data, products = [], loadi
           symbolSize: 5,
         },
         {
+          ...OVERLAY_LINE_INTERACTION,
           name: '沽轮街货(正股数)',
           type: 'line',
           yAxisIndex: 2,
@@ -257,6 +289,7 @@ const ExpiryDistributionWarrant: React.FC<Props> = ({ data, products = [], loadi
         },
         // 购/沽轮加权行权价（虚线）
         {
+          ...OVERLAY_LINE_INTERACTION,
           name: '购轮加权行权价',
           type: 'line',
           yAxisIndex: 3,
@@ -270,6 +303,7 @@ const ExpiryDistributionWarrant: React.FC<Props> = ({ data, products = [], loadi
           symbolSize: 5,
         },
         {
+          ...OVERLAY_LINE_INTERACTION,
           name: '沽轮加权行权价',
           type: 'line',
           yAxisIndex: 3,
@@ -284,6 +318,7 @@ const ExpiryDistributionWarrant: React.FC<Props> = ({ data, products = [], loadi
         },
         // 购/沽轮券商加权行权价（虚线，按发行量正股数加权）
         {
+          ...OVERLAY_LINE_INTERACTION,
           name: '购轮券商加权行权价',
           type: 'line',
           yAxisIndex: 3,
@@ -297,6 +332,7 @@ const ExpiryDistributionWarrant: React.FC<Props> = ({ data, products = [], loadi
           symbolSize: 5,
         },
         {
+          ...OVERLAY_LINE_INTERACTION,
           name: '沽轮券商加权行权价',
           type: 'line',
           yAxisIndex: 3,

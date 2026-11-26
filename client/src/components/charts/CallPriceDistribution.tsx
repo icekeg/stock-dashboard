@@ -1,8 +1,20 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import * as echarts from 'echarts';
 import { CallPriceDistributionItem, DerivativeProduct, ProductType, TYPE_COLORS } from '@shared/types';
+import { calcCallPriceDistribution, hasFixedCbbcCallPriceBins } from '@shared/analytics';
 import ProductDetailModal from '../modals/ProductDetailModal';
 import SnapshotToolbar from './SnapshotToolbar';
+import {
+  BAR_SERIES_INTERACTION,
+  CategoryZoomRange,
+  extractCategoryZoom,
+  getCategoryDataZoom,
+  getCategoryZoomFromChart,
+  OVERLAY_LINE_INTERACTION,
+  resolveCategoryIndex,
+  resolveCategoryZoom,
+  writeCategoryZoom,
+} from './categoryChartUtils';
 
 interface CallPriceDistributionProps {
   data: CallPriceDistributionItem[];
@@ -51,10 +63,15 @@ const CallPriceDistribution: React.FC<CallPriceDistributionProps> = ({
 }) => {
   const chartRef = useRef<HTMLDivElement>(null);
   const instanceRef = useRef<echarts.ECharts>();
+  const zoomRangeRef = useRef<CategoryZoomRange>();
 
   // 快照数据（null = 使用实时数据）
   const [snapshotData, setSnapshotData] = useState<CallPriceDistributionItem[] | null>(null);
-  const effectiveData = snapshotData || data;
+  const effectiveData = React.useMemo(() => {
+    if (!snapshotData || hasFixedCbbcCallPriceBins(snapshotData)) return snapshotData || data;
+    return products.length > 0 ? calcCallPriceDistribution(products) : data;
+  }, [data, products, snapshotData]);
+  const categoryLabels = effectiveData.map(d => d.rangeLabel);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [modalTitle, setModalTitle] = useState('');
@@ -78,6 +95,17 @@ const CallPriceDistribution: React.FC<CallPriceDistributionProps> = ({
     }
 
     const chart = instanceRef.current;
+    const currentZoom = getCategoryZoomFromChart(chart, categoryLabels.length);
+    const zoomRange = resolveCategoryZoom(chart, 'callprice', categoryLabels.length, currentZoom || zoomRangeRef.current);
+    zoomRangeRef.current = zoomRange;
+    const handleDataZoom = (params: unknown) => {
+      const next = extractCategoryZoom(params, categoryLabels.length);
+      if (!next) return;
+      zoomRangeRef.current = next;
+      writeCategoryZoom('callprice', next);
+    };
+    chart.off('datazoom');
+    chart.on('datazoom', handleDataZoom);
 
     chart.off('click');
     chart.on('click', (params: any) => {
@@ -88,7 +116,7 @@ const CallPriceDistribution: React.FC<CallPriceDistributionProps> = ({
       if (sName === '牛证数量') { type = 'bull'; typeLabel = '牛证'; }
       else if (sName === '熊证数量') { type = 'bear'; typeLabel = '熊证'; }
       if (!type) return;
-      const idx = params.dataIndex;
+      const idx = resolveCategoryIndex(params, categoryLabels);
       if (idx === undefined || !effectiveData[idx]) return;
       const bin = effectiveData[idx];
       const filtered = products.filter(p =>
@@ -112,7 +140,7 @@ const CallPriceDistribution: React.FC<CallPriceDistributionProps> = ({
     }
 
     const v = visibility;
-    const labels = effectiveData.map(d => d.rangeLabel);
+    const labels = categoryLabels;
     const emptyArr = effectiveData.map(() => 0);
 
     const option: echarts.EChartsOption = {
@@ -156,8 +184,9 @@ const CallPriceDistribution: React.FC<CallPriceDistributionProps> = ({
         left: 50,
         right: 70,
         top: 50,
-        bottom: 30,
+        bottom: labels.length > 20 ? 58 : 30,
       },
+      dataZoom: getCategoryDataZoom(labels.length, undefined, zoomRange),
       xAxis: {
         type: 'category',
         data: labels,
@@ -185,6 +214,7 @@ const CallPriceDistribution: React.FC<CallPriceDistributionProps> = ({
       ],
       series: [
         {
+          ...BAR_SERIES_INTERACTION,
           name: '牛证数量',
           type: 'bar',
           stack: 'cbbc',
@@ -193,6 +223,7 @@ const CallPriceDistribution: React.FC<CallPriceDistributionProps> = ({
           barMaxWidth: 24,
         },
         {
+          ...BAR_SERIES_INTERACTION,
           name: '熊证数量',
           type: 'bar',
           stack: 'cbbc',
@@ -201,6 +232,7 @@ const CallPriceDistribution: React.FC<CallPriceDistributionProps> = ({
           barMaxWidth: 24,
         },
         {
+          ...OVERLAY_LINE_INTERACTION,
           name: '牛证街货(正股数)',
           type: 'line',
           yAxisIndex: 1,
@@ -212,6 +244,7 @@ const CallPriceDistribution: React.FC<CallPriceDistributionProps> = ({
           symbolSize: 4,
         },
         {
+          ...OVERLAY_LINE_INTERACTION,
           name: '熊证街货(正股数)',
           type: 'line',
           yAxisIndex: 1,

@@ -11,6 +11,17 @@ import {
   buildTooltipFormatter,
 } from './expiryDistribution.shared';
 import ProductDetailModal from '../modals/ProductDetailModal';
+import {
+  BAR_SERIES_INTERACTION,
+  CategoryZoomRange,
+  extractCategoryZoom,
+  getCategoryDataZoom,
+  getCategoryZoomFromChart,
+  OVERLAY_LINE_INTERACTION,
+  resolveCategoryIndex,
+  resolveCategoryZoom,
+  writeCategoryZoom,
+} from './categoryChartUtils';
 
 interface Props {
   data: ExpiryDistributionItem[];
@@ -43,6 +54,7 @@ const SERIES_META: SeriesMeta[] = [
 const ExpiryDistributionCBBC: React.FC<Props> = ({ data, products = [], loading = false }) => {
   const chartRef = useRef<HTMLDivElement>(null);
   const instanceRef = useRef<echarts.ECharts>();
+  const zoomRangeRef = useRef<CategoryZoomRange>();
 
   const [visibility, setVisibility] = useState<Record<string, boolean>>(() => {
     const init: Record<string, boolean> = {};
@@ -75,6 +87,18 @@ const ExpiryDistributionCBBC: React.FC<Props> = ({ data, products = [], loading 
       instanceRef.current.group = EXPIRY_DISTRIBUTION_GROUP;
     }
     const chart = instanceRef.current;
+    const dates = data.map(d => d.date);
+    const currentZoom = getCategoryZoomFromChart(chart, dates.length);
+    const zoomRange = resolveCategoryZoom(chart, 'expiry-cbbc', dates.length, currentZoom || zoomRangeRef.current);
+    zoomRangeRef.current = zoomRange;
+    const handleDataZoom = (params: unknown) => {
+      const next = extractCategoryZoom(params, dates.length);
+      if (!next) return;
+      zoomRangeRef.current = next;
+      writeCategoryZoom('expiry-cbbc', next);
+    };
+    chart.off('datazoom');
+    chart.on('datazoom', handleDataZoom);
 
     // 柱子点击事件
     chart.off('click');
@@ -86,7 +110,9 @@ const ExpiryDistributionCBBC: React.FC<Props> = ({ data, products = [], loading 
       if (sName === '牛证数量') { type = 'bull'; typeLabel = '牛证'; }
       else if (sName === '熊证数量') { type = 'bear'; typeLabel = '熊证'; }
       if (!type) return;
-      const dateKey: string = params.name || '';
+      const dateIndex = resolveCategoryIndex(params, dates);
+      if (dateIndex === undefined) return;
+      const dateKey = dates[dateIndex];
       const isMonth = dateKey.length === 7;
       const filtered = products.filter(p => {
         if (p.type !== type) return false;
@@ -103,7 +129,6 @@ const ExpiryDistributionCBBC: React.FC<Props> = ({ data, products = [], loading 
     }
     chart.hideLoading();
 
-    const dates = data.map(d => d.date);
     const v = visibility;
     const emptyArr = dates.map(() => null);
 
@@ -122,7 +147,8 @@ const ExpiryDistributionCBBC: React.FC<Props> = ({ data, products = [], loading 
         formatter: buildTooltipFormatter(),
       },
       legend: { show: false },
-      grid: { left: 65, right: 130, top: 45, bottom: 20 },
+      grid: { left: 65, right: 130, top: 45, bottom: dates.length > 20 ? 58 : 20 },
+      dataZoom: getCategoryDataZoom(dates.length, undefined, zoomRange),
       xAxis: {
         type: 'category',
         data: dates,
@@ -191,6 +217,7 @@ const ExpiryDistributionCBBC: React.FC<Props> = ({ data, products = [], loading 
       series: [
         // 牛证数量柱（底部）
         {
+          ...BAR_SERIES_INTERACTION,
           name: '牛证数量',
           type: 'bar',
           stack: 'cbbcCount',
@@ -201,6 +228,7 @@ const ExpiryDistributionCBBC: React.FC<Props> = ({ data, products = [], loading 
         },
         // 熊证数量柱（顶部堆叠）
         {
+          ...BAR_SERIES_INTERACTION,
           name: '熊证数量',
           type: 'bar',
           stack: 'cbbcCount',
@@ -211,6 +239,7 @@ const ExpiryDistributionCBBC: React.FC<Props> = ({ data, products = [], loading 
         },
         // 牛证街货总值（点划线）
         {
+          ...OVERLAY_LINE_INTERACTION,
           name: '牛证街货总值',
           type: 'line',
           yAxisIndex: 1,
@@ -223,6 +252,7 @@ const ExpiryDistributionCBBC: React.FC<Props> = ({ data, products = [], loading 
         },
         // 熊证街货总值（点划线）
         {
+          ...OVERLAY_LINE_INTERACTION,
           name: '熊证街货总值',
           type: 'line',
           yAxisIndex: 1,
@@ -235,6 +265,7 @@ const ExpiryDistributionCBBC: React.FC<Props> = ({ data, products = [], loading 
         },
         // 牛证街货(正股数)（实线）
         {
+          ...OVERLAY_LINE_INTERACTION,
           name: '牛证街货(正股数)',
           type: 'line',
           yAxisIndex: 2,
@@ -247,6 +278,7 @@ const ExpiryDistributionCBBC: React.FC<Props> = ({ data, products = [], loading 
         },
         // 熊证街货(正股数)（实线）
         {
+          ...OVERLAY_LINE_INTERACTION,
           name: '熊证街货(正股数)',
           type: 'line',
           yAxisIndex: 2,
@@ -259,6 +291,7 @@ const ExpiryDistributionCBBC: React.FC<Props> = ({ data, products = [], loading 
         },
         // 牛证加权行权价（虚线）
         {
+          ...OVERLAY_LINE_INTERACTION,
           name: '牛证加权行权价',
           type: 'line',
           yAxisIndex: 3,
@@ -273,6 +306,7 @@ const ExpiryDistributionCBBC: React.FC<Props> = ({ data, products = [], loading 
         },
         // 熊证加权行权价（虚线）
         {
+          ...OVERLAY_LINE_INTERACTION,
           name: '熊证加权行权价',
           type: 'line',
           yAxisIndex: 3,
@@ -287,6 +321,7 @@ const ExpiryDistributionCBBC: React.FC<Props> = ({ data, products = [], loading 
         },
         // 牛/熊证券商加权行权价（虚线，按发行量正股数加权）
         {
+          ...OVERLAY_LINE_INTERACTION,
           name: '牛证券商加权行权价',
           type: 'line',
           yAxisIndex: 3,
@@ -300,6 +335,7 @@ const ExpiryDistributionCBBC: React.FC<Props> = ({ data, products = [], loading 
           symbolSize: 5,
         },
         {
+          ...OVERLAY_LINE_INTERACTION,
           name: '熊证券商加权行权价',
           type: 'line',
           yAxisIndex: 3,
