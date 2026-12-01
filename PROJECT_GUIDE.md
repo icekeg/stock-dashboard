@@ -41,6 +41,27 @@ Bitcoin 页面
 
 历史模式改为调用 `/api/cbbc/history/:month` 和 `/api/warrant/history/:month`，后端从 HKEX 月度 ZIP 解压并缓存。MCP Server 复用 `hkexService` 和 `shared/analytics`，直接写入 `data/snapshots/`。
 
+## 每日数据拉取机制
+
+港股衍生品的每日刷新由 `mcp-server/scripts/daily-task.ts` 实现，但调度器不在仓库内。当前机器上已配置 Windows 任务计划 `\\Custom\\HK-Derivatives-Daily-Refresh`：每天 08:00（`+08:00`）在 `E:\\AI\\cavas\\openspec\\stock\\mcp-server` 目录执行 `npx tsx scripts/daily-task.ts`。任务计划的描述标明该任务为“交易日每天 8:00 执行”；仓库中没有对应的 XML、`schtasks` 命令或 CI 定时配置，因此迁移到其他机器时需要单独重建该任务。
+
+脚本先用 `hongKongDayOfWeek` 和 `hongKongDateString` 跳过周末及代码内列出的 2026 年港交所公众假期。交易日执行以下调用链：
+
+```text
+daily-task.ts
+  -> refreshData('all')
+  -> forceDownloadCBBC() + forceDownloadWarrant()
+  -> axios GET HKEX cbbcFullList.csv / dwFullList.csv
+  -> 写入 data/cache/cbbc_YYYY-MM-DD.csv、warrant_YYYY-MM-DD.csv
+  -> 解析并更新内存缓存
+  -> takeSnapshot({ underlying: '00700' })
+  -> 写入 data/snapshots/*_00700_YYYY-MM-DD.json（四类图表）
+```
+
+这里的 `refreshData('all')` 会跳过内存缓存和本地文件 TTL，直接从 HKEX 下载两类 CSV；`takeSnapshot` 随后再次读取已更新的数据并覆盖当天同股票、同图表的快照。脚本在周末/假期以退出码 0 跳过，下载或快照失败以退出码 1 结束。
+
+如果没有运行每日任务，页面访问仍可按需拉取：`GET /api/cbbc/list` 和 `GET /api/warrant/list` 走内存缓存（30 分钟）→ 本地 CSV（文件修改时间 2 天内）→ HKEX 下载；网络失败时会尝试使用过期 CSV。`POST /api/force-download` 是前端手动入口，但当前实现仅在当天 CBBC 或 Warrant 缓存缺失时下载。
+
 ## 目录职责
 
 | 目录 | 职责 |
@@ -105,7 +126,7 @@ npm run dev
 6. **历史月份丢失年份。** `TimeSelector` 生成带年份的过去 12 个月，但状态和 API 只传 `MM`；跨年时两个同月无法区分，页面标题还使用当前年份。若历史 ZIP 的确按年份区分，应把 `YYYY-MM` 贯穿前端、路由、缓存和 HKEX URL；若后端只支持月份，则 UI 不应展示跨年重复月份。
 7. **历史模式仍按今天过滤到期日。** `filterProducts` 在未显式设置起始日期时用当前 `today` 排除已到期产品；用户查看过去月份时，历史当时仍存续、但后来到期的产品会被错误删掉，导致历史卡片和图表不再代表所选月份。历史模式应使用该月的参考日期，或默认不做“今天以后”的过滤。
 8. **收回价过滤会放过缺失收回价的 CBBC。** `filter.ts` 只有在 `callPrice !== undefined` 时才应用上下限；设置收回价范围时，缺少收回价的 CBBC 仍会保留。应明确将缺失值排除，或在界面说明该类数据不参与筛选。
-9. **时间口径使用 UTC。** 缓存文件名、快照日期和交易日脚本都使用 `toISOString().slice(0, 10)`；中国/HK 时区凌晨到 08:00 期间会落到前一天，可能导致缓存覆盖、交易日判断和快照日期错一天。应统一使用 Asia/Shanghai/Asia/Hong_Kong 的交易日函数。
+9. **时间口径需要继续统一。** 日常 CSV 缓存、快照日期和交易日脚本当前使用 `Asia/Hong_Kong` 的 `hongKongDateString`；部分响应元数据仍使用 `toISOString()`，Bitcoin 日线则明确使用 UTC。后续扩展每日任务时应保持各数据源的时区口径一致，避免跨日边界出现日期错位。
 10. **生产部署说明不完整。** 后端没有托管 `client/dist`，`npm run build` 只构建前端，API 也依赖反向代理；README 没有说明静态文件服务器、反向代理和生产端口配置。
 
 ### 低优先级/维护风险

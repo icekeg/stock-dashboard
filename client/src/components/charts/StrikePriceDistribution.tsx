@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import * as echarts from 'echarts';
 import { StrikePriceDistributionItem, DerivativeProduct, ProductType, ProductCategory, TYPE_COLORS } from '@shared/types';
+import { ChartSnapshotPayload } from '@shared/snapshot';
 import ProductDetailModal from '../modals/ProductDetailModal';
 import SnapshotToolbar from './SnapshotToolbar';
 import {
@@ -60,8 +61,9 @@ const StrikePriceDistribution: React.FC<StrikePriceDistributionProps> = ({ data,
   const zoomRangeRef = useRef<CategoryZoomRange>();
 
   // 快照数据
-  const [snapshotData, setSnapshotData] = useState<StrikePriceDistributionItem[] | null>(null);
-  const effectiveData = snapshotData || data;
+  const [snapshotPayload, setSnapshotPayload] = useState<ChartSnapshotPayload<StrikePriceDistributionItem> | null>(null);
+  const snapshotProducts = snapshotPayload?.products ?? products;
+  const effectiveData = snapshotPayload?.data || data;
   const categoryLabels = effectiveData.map(d => d.rangeLabel);
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -104,10 +106,16 @@ const StrikePriceDistribution: React.FC<StrikePriceDistributionProps> = ({ data,
       if (params.componentType !== 'series') return;
       const mapping = SERIES_TYPE_MAP[params.seriesName];
       if (!mapping) return;
+      if (snapshotPayload && snapshotPayload.detailsStatus !== 'embedded' && snapshotPayload.detailsStatus !== 'verified') {
+        setModalTitle('历史缓存缺失，无法显示产品明细');
+        setModalProducts([]);
+        setModalOpen(true);
+        return;
+      }
       const idx = resolveCategoryIndex(params, categoryLabels);
       if (idx === undefined || !effectiveData[idx]) return;
       const bin = effectiveData[idx];
-      const filtered = products.filter(p =>
+      const filtered = snapshotProducts.filter(p =>
         p.type === mapping.type && p.strikePrice >= bin.rangeMin && p.strikePrice < bin.rangeMax
       );
       setModalTitle(`${mapping.label} · 行权价 ${bin.rangeLabel}`);
@@ -283,7 +291,8 @@ const StrikePriceDistribution: React.FC<StrikePriceDistributionProps> = ({ data,
         osPctMin={osPctMin}
         osPctMax={osPctMax}
         currentData={data}
-        onSnapshotLoaded={(d) => setSnapshotData(d as StrikePriceDistributionItem[] | null)}
+        currentProducts={products}
+        onSnapshotLoaded={(snapshot) => setSnapshotPayload(snapshot as ChartSnapshotPayload<StrikePriceDistributionItem> | null)}
       />
       <div ref={chartRef} style={{ width: '100%', height: 380 }} />
       {!loading && effectiveData.length === 0 && (

@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { saveChartSnapshot, fetchSnapshotList, fetchSnapshotData } from '../../services/api';
 import { hongKongDateString } from '@shared/date';
+import { DerivativeProduct } from '@shared/types';
+import { ChartSnapshotPayload } from '@shared/snapshot';
 
 interface SnapshotToolbarProps {
   chartType: string;
@@ -8,13 +10,15 @@ interface SnapshotToolbarProps {
   osPctMin: number;
   osPctMax: number;
   currentData: any[];
-  onSnapshotLoaded: (data: any[] | null) => void; // null = 实时数据
+  currentProducts: DerivativeProduct[];
+  onSnapshotLoaded: (snapshot: ChartSnapshotPayload | null) => void; // null = 实时数据
 }
 
 interface SnapshotMeta {
   filename: string;
   timestamp: string;
   label: string;
+  detailsStatus?: string;
 }
 
 /**
@@ -26,6 +30,7 @@ const SnapshotToolbar: React.FC<SnapshotToolbarProps> = ({
   osPctMin,
   osPctMax,
   currentData,
+  currentProducts,
   onSnapshotLoaded,
 }) => {
   const [snapshots, setSnapshots] = useState<SnapshotMeta[]>([]);
@@ -60,6 +65,7 @@ const SnapshotToolbar: React.FC<SnapshotToolbarProps> = ({
         osPctMin,
         osPctMax,
         data: currentData,
+        products: currentProducts,
       });
       await loadSnapshots();
     } catch (err) {
@@ -67,7 +73,7 @@ const SnapshotToolbar: React.FC<SnapshotToolbarProps> = ({
     } finally {
       setSaving(false);
     }
-  }, [chartType, underlying, osPctMin, osPctMax, currentData, loadSnapshots]);
+  }, [chartType, underlying, osPctMin, osPctMax, currentData, currentProducts, loadSnapshots]);
 
   // 选择快照或实时数据
   const handleSelect = useCallback(async (value: string) => {
@@ -77,8 +83,8 @@ const SnapshotToolbar: React.FC<SnapshotToolbarProps> = ({
       return;
     }
     try {
-      const snap = await fetchSnapshotData(value);
-      onSnapshotLoaded(snap.data);
+      const snap = await fetchSnapshotData<ChartSnapshotPayload>(value);
+      onSnapshotLoaded(snap);
     } catch (err) {
       console.error('Load snapshot error:', err);
       onSnapshotLoaded(null);
@@ -103,7 +109,7 @@ const SnapshotToolbar: React.FC<SnapshotToolbarProps> = ({
       >
         <option value="live">实时数据</option>
         {snapshots.map(s => (
-          <option key={s.filename} value={s.filename}>{s.label}</option>
+          <option key={s.filename} value={s.filename}>{s.label}{s.detailsStatus === 'missing' ? ' · 明细缺失' : ''}</option>
         ))}
       </select>
 

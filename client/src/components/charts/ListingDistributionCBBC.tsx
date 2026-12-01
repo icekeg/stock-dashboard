@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import * as echarts from 'echarts';
 import { ListingDateDistributionItem, DerivativeProduct, ProductType } from '@shared/types';
+import { ChartSnapshotPayload } from '@shared/snapshot';
 import ProductDetailModal from '../modals/ProductDetailModal';
 import SnapshotToolbar from './SnapshotToolbar';
 import {
@@ -56,8 +57,9 @@ const ListingDistributionCBBC: React.FC<Props> = ({ data, products = [], loading
   const zoomRangeRef = useRef<CategoryZoomRange>();
 
   // 快照状态
-  const [snapshotData, setSnapshotData] = useState<ListingDateDistributionItem[] | null>(null);
-  const effectiveData = snapshotData || data;
+  const [snapshotPayload, setSnapshotPayload] = useState<ChartSnapshotPayload<ListingDateDistributionItem> | null>(null);
+  const snapshotProducts = snapshotPayload?.products ?? products;
+  const effectiveData = snapshotPayload?.data || data;
   const categoryLabels = effectiveData.map(d => d.date);
 
   // 弹框状态
@@ -106,10 +108,16 @@ const ListingDistributionCBBC: React.FC<Props> = ({ data, products = [], loading
       if (sName === '牛证数量') { type = 'bull'; typeLabel = '牛证'; }
       else if (sName === '熊证数量') { type = 'bear'; typeLabel = '熊证'; }
       if (!type) return;
+      if (snapshotPayload && snapshotPayload.detailsStatus !== 'embedded' && snapshotPayload.detailsStatus !== 'verified') {
+        setModalTitle('历史缓存缺失，无法显示产品明细');
+        setModalProducts([]);
+        setModalOpen(true);
+        return;
+      }
       const idx = resolveCategoryIndex(params, categoryLabels);
       if (idx === undefined || !effectiveData[idx]) return;
       const date = effectiveData[idx].date;
-      const filtered = products.filter(p => p.type === type && p.listingDate === date);
+      const filtered = snapshotProducts.filter(p => p.type === type && p.listingDate === date);
       setModalTitle(`${typeLabel} · 发行日 ${date}`);
       setModalProducts(filtered);
       setModalOpen(true);
@@ -192,7 +200,8 @@ const ListingDistributionCBBC: React.FC<Props> = ({ data, products = [], loading
         osPctMin={osPctMin}
         osPctMax={osPctMax}
         currentData={data}
-        onSnapshotLoaded={(d) => setSnapshotData(d as ListingDateDistributionItem[] | null)}
+        currentProducts={products}
+        onSnapshotLoaded={(snapshot) => setSnapshotPayload(snapshot as ChartSnapshotPayload<ListingDateDistributionItem> | null)}
       />
       {isEmpty && (
         <div className="flex items-center justify-center text-slate-500 text-sm" style={{ height: 340 }}>暂无牛熊证发行数据</div>

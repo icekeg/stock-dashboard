@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import * as echarts from 'echarts';
 import { CallPriceDistributionItem, DerivativeProduct, ProductType, TYPE_COLORS } from '@shared/types';
+import { ChartSnapshotPayload } from '@shared/snapshot';
 import { calcCallPriceDistribution, hasFixedCbbcCallPriceBins } from '@shared/analytics';
 import ProductDetailModal from '../modals/ProductDetailModal';
 import SnapshotToolbar from './SnapshotToolbar';
@@ -66,11 +67,14 @@ const CallPriceDistribution: React.FC<CallPriceDistributionProps> = ({
   const zoomRangeRef = useRef<CategoryZoomRange>();
 
   // 快照数据（null = 使用实时数据）
-  const [snapshotData, setSnapshotData] = useState<CallPriceDistributionItem[] | null>(null);
+  const [snapshotPayload, setSnapshotPayload] = useState<ChartSnapshotPayload<CallPriceDistributionItem> | null>(null);
+  const snapshotData = snapshotPayload?.data ?? null;
+  const snapshotProducts = snapshotPayload?.products ?? products;
   const effectiveData = React.useMemo(() => {
-    if (!snapshotData || hasFixedCbbcCallPriceBins(snapshotData)) return snapshotData || data;
+    if (snapshotPayload?.snapshotVersion === 2) return snapshotData || data;
+    if (!snapshotPayload || !snapshotData || hasFixedCbbcCallPriceBins(snapshotData)) return snapshotData || data;
     return products.length > 0 ? calcCallPriceDistribution(products) : data;
-  }, [data, products, snapshotData]);
+  }, [data, products, snapshotData, snapshotPayload]);
   const categoryLabels = effectiveData.map(d => d.rangeLabel);
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -116,10 +120,16 @@ const CallPriceDistribution: React.FC<CallPriceDistributionProps> = ({
       if (sName === '牛证数量') { type = 'bull'; typeLabel = '牛证'; }
       else if (sName === '熊证数量') { type = 'bear'; typeLabel = '熊证'; }
       if (!type) return;
+      if (snapshotPayload && snapshotPayload.detailsStatus !== 'embedded' && snapshotPayload.detailsStatus !== 'verified') {
+        setModalTitle('历史缓存缺失，无法显示产品明细');
+        setModalProducts([]);
+        setModalOpen(true);
+        return;
+      }
       const idx = resolveCategoryIndex(params, categoryLabels);
       if (idx === undefined || !effectiveData[idx]) return;
       const bin = effectiveData[idx];
-      const filtered = products.filter(p =>
+      const filtered = snapshotProducts.filter(p =>
         p.type === type && p.callPrice != null && p.callPrice >= bin.rangeMin && p.callPrice < bin.rangeMax
       );
       setModalTitle(`${typeLabel} · 回收价 ${bin.rangeLabel}`);
@@ -281,7 +291,8 @@ const CallPriceDistribution: React.FC<CallPriceDistributionProps> = ({
         osPctMin={osPctMin}
         osPctMax={osPctMax}
         currentData={data}
-        onSnapshotLoaded={(d) => setSnapshotData(d as CallPriceDistributionItem[] | null)}
+        currentProducts={products}
+        onSnapshotLoaded={(snapshot) => setSnapshotPayload(snapshot as ChartSnapshotPayload<CallPriceDistributionItem> | null)}
       />
       <div ref={chartRef} style={{ width: '100%', height: 380 }} />
       {!loading && cbbcDisabled && (

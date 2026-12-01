@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { DerivativeProduct, ApiResponse } from '@shared/types';
+import { ChartSnapshotPayload } from '@shared/snapshot';
 import { Ahr999Point, BtcOhlcPoint } from '@shared/bitcoin';
 
 const API_BASE = '/api';
@@ -150,6 +151,7 @@ export async function saveChartSnapshot(data: {
   osPctMin: number;
   osPctMax: number;
   data: any[];
+  products?: DerivativeProduct[];
 }): Promise<{ success: boolean; filename: string }> {
   const response = await axios.post<{ success: boolean; filename: string }>(
     `${API_BASE}/snapshots`,
@@ -162,8 +164,8 @@ export async function saveChartSnapshot(data: {
 /**
  * 获取快照列表
  */
-export async function fetchSnapshotList(chartType: string, underlying: string): Promise<{ snapshots: { filename: string; timestamp: string; label: string }[] }> {
-  const response = await axios.get<{ snapshots: { filename: string; timestamp: string; label: string }[] }>(
+export async function fetchSnapshotList(chartType: string, underlying: string): Promise<{ snapshots: { filename: string; timestamp: string; label: string; snapshotVersion?: number; detailsStatus?: string; productCount?: number }[] }> {
+  const response = await axios.get<{ snapshots: { filename: string; timestamp: string; label: string; snapshotVersion?: number; detailsStatus?: string; productCount?: number }[] }>(
     `${API_BASE}/snapshots`,
     { params: { chartType, underlying }, timeout: 5000 }
   );
@@ -173,8 +175,8 @@ export async function fetchSnapshotList(chartType: string, underlying: string): 
 /**
  * 读取快照数据
  */
-export async function fetchSnapshotData(filename: string): Promise<any> {
-  const response = await axios.get(`${API_BASE}/snapshots/${filename}`, { timeout: 10000 });
+export async function fetchSnapshotData<T = ChartSnapshotPayload>(filename: string): Promise<T> {
+  const response = await axios.get<T>(`${API_BASE}/snapshots/${filename}`, { timeout: 10000 });
   return response.data;
 }
 
