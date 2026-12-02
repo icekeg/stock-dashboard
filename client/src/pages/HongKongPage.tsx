@@ -10,6 +10,7 @@ import SummaryCards from '../components/cards/SummaryCards';
 import FilterPanel from '../components/filters/FilterPanel';
 import PieChart from '../components/charts/PieChart';
 import ExpiryDistribution from '../components/charts/ExpiryDistribution';
+import ExpiryComparisonChart from '../components/charts/ExpiryComparisonChart';
 import ListingDistribution from '../components/charts/ListingDistribution';
 import CollapsibleChart from '../components/charts/CollapsibleChart';
 import CallPriceDistribution from '../components/charts/CallPriceDistribution';
@@ -20,6 +21,7 @@ import {
   calcCallPriceDistribution,
   calcStrikePriceDistribution,
   calcListingDateDistribution,
+  getLatestUnderlyingPrice,
 } from '../utils/analytics';
 
 /**
@@ -78,6 +80,7 @@ const HongKongPage: React.FC<HongKongPageProps> = ({ onOpenBitcoin }) => {
   // 数据与分析
   const {
     analytics,
+    allProducts,
     filteredProducts,
     loading: dataLoading,
     loadingProgress,
@@ -120,6 +123,7 @@ const HongKongPage: React.FC<HongKongPageProps> = ({ onOpenBitcoin }) => {
     if (osPctMin === 0 && osPctMax === 100) return filteredProducts;
     return filteredProducts.filter(p => p.outstandingPct >= osPctMin && p.outstandingPct <= osPctMax);
   }, [filteredProducts, osPctMin, osPctMax]);
+  const latestUnderlyingPrice = useMemo(() => getLatestUnderlyingPrice(allProducts), [allProducts]);
 
   // 分布图表的 analytics（街货率过滤后重算分布统计）
   const chartAnalytics = useMemo(() => {
@@ -351,6 +355,32 @@ const HongKongPage: React.FC<HongKongPageProps> = ({ onOpenBitcoin }) => {
                 products={chartProducts}
                 loading={dataLoading}
               />
+              <div className="flex flex-col gap-3">
+                <CollapsibleChart title="牛证-沽证对照表" storageKey="expiry-comparison-bull-put">
+                  <ExpiryComparisonChart
+                    title="牛证-沽证对照表"
+                    warrantType="put"
+                    cbbcType="bull"
+                    products={chartProducts}
+                    underlyingPrice={latestUnderlyingPrice}
+                    loading={dataLoading}
+                    underlying={selectedUnderlying}
+                    storageKey="expiry-comparison-bull-put"
+                  />
+                </CollapsibleChart>
+                <CollapsibleChart title="熊证-购证对照表" storageKey="expiry-comparison-bear-call">
+                  <ExpiryComparisonChart
+                    title="熊证-购证对照表"
+                    warrantType="call"
+                    cbbcType="bear"
+                    products={chartProducts}
+                    underlyingPrice={latestUnderlyingPrice}
+                    loading={dataLoading}
+                    underlying={selectedUnderlying}
+                    storageKey="expiry-comparison-bear-call"
+                  />
+                </CollapsibleChart>
+              </div>
 
               {/* 第三行：发行统计 */}
               <ListingDistribution
@@ -364,7 +394,7 @@ const HongKongPage: React.FC<HongKongPageProps> = ({ onOpenBitcoin }) => {
 
               {/* 第四行：回收价分布 + 行权价分布 */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <CollapsibleChart title="回收价分布(CBBC)">
+                <CollapsibleChart title="回收价分布(CBBC)" storageKey="callprice">
                   <CallPriceDistribution
                     data={chartAnalytics?.callPriceDistribution ?? []}
                     cbbcDisabled={cbbcDisabled}
@@ -375,7 +405,7 @@ const HongKongPage: React.FC<HongKongPageProps> = ({ onOpenBitcoin }) => {
                     loading={dataLoading}
                   />
                 </CollapsibleChart>
-                <CollapsibleChart title="行权价分布">
+                <CollapsibleChart title="行权价分布" storageKey="strikeprice">
                   <StrikePriceDistribution
                     data={chartAnalytics?.strikePriceDistribution ?? []}
                     products={chartProducts}

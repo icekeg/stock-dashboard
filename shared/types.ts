@@ -20,6 +20,8 @@ export interface DerivativeProduct {
   category: ProductCategory;
   /** 正股代码（如 "HSI"、"00700"） */
   underlying: string;
+  /** CSV 中记录的正股最新价/最近交易日收盘价（可选） */
+  underlyingPrice?: number;
   /** 发行商 */
   issuer: string;
   /** 行使价 */
@@ -176,6 +178,14 @@ export interface ExpiryDistributionItem {
   bullIssuerWeightedStrike: number;
   /** 熊证券商加权行权价 = Σ(熊证发行量正股数 × strikePrice) / Σ(熊证发行量正股数) */
   bearIssuerWeightedStrike: number;
+}
+
+/** 到期对照图数据点：指定类型窝轮与指定回收价 CBBC 的组合统计 */
+export interface ExpiryComparisonItem {
+  date: string;
+  warrantCount: number;
+  warrantStreetQtyShares: number;
+  cbbcStreetQtyShares: number;
 }
 
 /** 回收价分布数据点 */

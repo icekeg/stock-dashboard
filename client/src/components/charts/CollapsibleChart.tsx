@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { readCollapsedState, writeCollapsedState } from './collapseState';
 
 interface CollapsibleChartProps {
   title: string;
   children: React.ReactNode;
   defaultCollapsed?: boolean;
+  storageKey?: string;
 }
 
 /**
@@ -15,8 +17,15 @@ const CollapsibleChart: React.FC<CollapsibleChartProps> = ({
   title,
   children,
   defaultCollapsed = false,
+  storageKey,
 }) => {
-  const [collapsed, setCollapsed] = useState(defaultCollapsed);
+  const [collapsed, setCollapsed] = useState(() => {
+    return readCollapsedState(storageKey, defaultCollapsed);
+  });
+
+  useEffect(() => {
+    writeCollapsedState(storageKey, collapsed);
+  }, [collapsed, storageKey]);
 
   return (
     <div className="w-full">

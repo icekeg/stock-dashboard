@@ -8,6 +8,13 @@ interface ProductDetailModalProps {
   title: string;
   products: DerivativeProduct[];
   category: ProductCategory;
+  groups?: ProductDetailGroup[];
+}
+
+export interface ProductDetailGroup {
+  title: string;
+  products: DerivativeProduct[];
+  category: ProductCategory;
 }
 
 interface ColumnDef {
@@ -58,10 +65,28 @@ const CBBC_COLUMNS: ColumnDef[] = [
   { key: 'close', label: 'Closing Price', render: p => fmt(p.lastPrice, 3) },
 ];
 
-const ProductDetailModal: React.FC<ProductDetailModalProps> = ({ open, onClose, title, products, category }) => {
+const ProductDetailModal: React.FC<ProductDetailModalProps> = ({ open, onClose, title, products, category, groups }) => {
   if (!open) return null;
 
-  const columns = category === 'warrant' ? WARRANT_COLUMNS : CBBC_COLUMNS;
+  const renderTable = (tableProducts: DerivativeProduct[], tableCategory: ProductCategory) => {
+    const tableColumns = tableCategory === 'warrant' ? WARRANT_COLUMNS : CBBC_COLUMNS;
+    return tableProducts.length === 0 ? (
+      <div className="flex items-center justify-center text-slate-500 text-sm py-10">暂无数据</div>
+    ) : (
+      <table className="w-full text-xs text-slate-300">
+        <thead className="sticky top-0 bg-slate-700 z-10">
+          <tr>{tableColumns.map(col => <th key={col.key} className="px-3 py-2 text-left font-medium text-slate-200 whitespace-nowrap">{col.label}</th>)}</tr>
+        </thead>
+        <tbody>
+          {tableProducts.map((p, i) => (
+            <tr key={p.code + i} className="border-t border-slate-700/50 hover:bg-slate-700/30 transition-colors">
+              {tableColumns.map(col => <td key={col.key} className="px-3 py-1.5 whitespace-nowrap">{col.render(p)}</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    );
+  };
 
   const modal = (
     <div
@@ -87,45 +112,17 @@ const ProductDetailModal: React.FC<ProductDetailModalProps> = ({ open, onClose, 
 
         {/* Body */}
         <div className="overflow-auto flex-1 px-1">
-          {products.length === 0 ? (
-            <div className="flex items-center justify-center text-slate-500 text-sm py-16">
-              暂无数据
-            </div>
-          ) : (
-            <table className="w-full text-xs text-slate-300">
-              <thead className="sticky top-0 bg-slate-700 z-10">
-                <tr>
-                  {columns.map(col => (
-                    <th
-                      key={col.key}
-                      className="px-3 py-2 text-left font-medium text-slate-200 whitespace-nowrap"
-                    >
-                      {col.label}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {products.map((p, i) => (
-                  <tr
-                    key={p.code + i}
-                    className="border-t border-slate-700/50 hover:bg-slate-700/30 transition-colors"
-                  >
-                    {columns.map(col => (
-                      <td key={col.key} className="px-3 py-1.5 whitespace-nowrap">
-                        {col.render(p)}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
+          {groups?.length ? groups.map(group => (
+            <section key={group.title}>
+              <h3 className="sticky top-0 z-20 px-4 py-2 bg-slate-800 text-sm font-semibold text-slate-100 border-b border-slate-700">{group.title}（{group.products.length} 条）</h3>
+              {renderTable(group.products, group.category)}
+            </section>
+          )) : renderTable(products, category)}
         </div>
 
         {/* Footer */}
         <div className="px-5 py-2 border-t border-slate-700 text-xs text-slate-500 shrink-0">
-          共 {products.length} 条记录
+          共 {groups?.length ? groups.reduce((sum, group) => sum + group.products.length, 0) : products.length} 条记录
         </div>
       </div>
     </div>

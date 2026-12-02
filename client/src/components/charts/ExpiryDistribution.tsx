@@ -31,11 +31,11 @@ const ExpiryDistribution: React.FC<ExpiryDistributionProps> = ({ data, products 
   return (
     <div className="flex flex-col gap-3">
       {/* 窝轮图：8 系列 */}
-      <CollapsibleChart title="窝轮到期分布曲线">
+      <CollapsibleChart title="窝轮到期分布曲线" storageKey="expiry-warrant">
         <ExpiryDistributionWarrant data={data} products={products} loading={loading} />
       </CollapsibleChart>
       {/* 牛熊证图：8 系列（牛/熊拆分） */}
-      <CollapsibleChart title="牛熊证到期分布曲线">
+      <CollapsibleChart title="牛熊证到期分布曲线" storageKey="expiry-cbbc">
         <ExpiryDistributionCBBC data={data} products={products} loading={loading} />
       </CollapsibleChart>
     </div>

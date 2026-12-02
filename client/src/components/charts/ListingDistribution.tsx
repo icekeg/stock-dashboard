@@ -20,10 +20,10 @@ interface ListingDistributionProps {
 const ListingDistribution: React.FC<ListingDistributionProps> = ({ data, products = [], loading = false, underlying = null, osPctMin = 0, osPctMax = 100 }) => {
   return (
     <div className="flex flex-col gap-3">
-      <CollapsibleChart title="窝轮发行统计">
+      <CollapsibleChart title="窝轮发行统计" storageKey="listing-warrant">
         <ListingDistributionWarrant data={data} products={products} loading={loading} underlying={underlying} osPctMin={osPctMin} osPctMax={osPctMax} />
       </CollapsibleChart>
-      <CollapsibleChart title="牛熊证发行统计">
+      <CollapsibleChart title="牛熊证发行统计" storageKey="listing-cbbc">
         <ListingDistributionCBBC data={data} products={products} loading={loading} underlying={underlying} osPctMin={osPctMin} osPctMax={osPctMax} />
       </CollapsibleChart>
     </div>

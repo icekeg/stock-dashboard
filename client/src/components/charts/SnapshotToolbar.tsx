@@ -12,6 +12,7 @@ interface SnapshotToolbarProps {
   currentData: any[];
   currentProducts: DerivativeProduct[];
   onSnapshotLoaded: (snapshot: ChartSnapshotPayload | null) => void; // null = 实时数据
+  allowSave?: boolean;
 }
 
 interface SnapshotMeta {
@@ -32,6 +33,7 @@ const SnapshotToolbar: React.FC<SnapshotToolbarProps> = ({
   currentData,
   currentProducts,
   onSnapshotLoaded,
+  allowSave = true,
 }) => {
   const [snapshots, setSnapshots] = useState<SnapshotMeta[]>([]);
   const [selected, setSelected] = useState<string>('live');
@@ -94,13 +96,15 @@ const SnapshotToolbar: React.FC<SnapshotToolbarProps> = ({
 
   return (
     <div className="flex items-center gap-2 mb-2">
-      <button
-        onClick={handleSave}
-        disabled={saving || !underlying || currentData.length === 0}
-        className="flex items-center gap-1 px-2 py-1 text-xs bg-slate-600 hover:bg-slate-500 text-slate-200 rounded transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-      >
-        {saving ? '保存中...' : '📷 截取快照'}
-      </button>
+      {allowSave && (
+        <button
+          onClick={handleSave}
+          disabled={saving || !underlying || currentData.length === 0}
+          className="flex items-center gap-1 px-2 py-1 text-xs bg-slate-600 hover:bg-slate-500 text-slate-200 rounded transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          {saving ? '保存中...' : '📷 截取快照'}
+        </button>
+      )}
 
       <select
         value={selected}

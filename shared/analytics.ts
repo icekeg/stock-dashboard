@@ -4,11 +4,55 @@ import {
   TypeRatio,
   WeightedRatio,
   ExpiryDistributionItem,
+  ExpiryComparisonItem,
   CallPriceDistributionItem,
   StrikePriceDistributionItem,
   ListingDateDistributionItem,
   TYPE_LABELS,
 } from './types';
+
+/**
+ * 计算价格区间内的到期对照数据。
+ * 窝轮按到期日分组；CBBC 街货量与到期日无关，作为水平线复制到每个窝轮到期日。
+ */
+export function calcExpiryComparison(
+  products: DerivativeProduct[],
+  warrantType: 'put' | 'call',
+  cbbcType: 'bull' | 'bear',
+  minPrice?: number,
+  maxPrice?: number,
+): ExpiryComparisonItem[] {
+  const inRange = (value: number | undefined): boolean => (
+    value !== undefined && Number.isFinite(value)
+    && (minPrice === undefined || value >= minPrice)
+    && (maxPrice === undefined || value <= maxPrice)
+  );
+  const warrants = products.filter(p => p.category === 'warrant' && p.type === warrantType && inRange(p.strikePrice));
+  const cbbc = products.filter(p => p.category === 'cbbc' && p.type === cbbcType && inRange(p.callPrice));
+  const cbbcStreetQtyShares = cbbc.reduce((total, p) => total + p.outstandingQty / (p.entitlementRatio > 0 ? p.entitlementRatio : 1), 0);
+  const grouped = new Map<string, ExpiryComparisonItem>();
+  for (const product of warrants) {
+    const item = grouped.get(product.maturityDate) || {
+      date: product.maturityDate,
+      warrantCount: 0,
+      warrantStreetQtyShares: 0,
+      cbbcStreetQtyShares,
+    };
+    item.warrantCount += 1;
+    item.warrantStreetQtyShares += product.outstandingQty / (product.entitlementRatio > 0 ? product.entitlementRatio : 1);
+    grouped.set(product.maturityDate, item);
+  }
+  return [...grouped.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** 从加载结果中取得最后一个有效正股价格；休市时该值来自最近缓存交易日。 */
+export function getLatestUnderlyingPrice(products: DerivativeProduct[]): number | undefined {
+  for (let i = products.length - 1; i >= 0; i--) {
+    const value = products[i].underlyingPrice;
+    if (typeof value === 'number' && Number.isFinite(value) && value > 0) return value;
+  }
+  return undefined;
+}
 
 // ========== 4.1 活跃产品数量占比 & 街货量加权占比 ==========
 

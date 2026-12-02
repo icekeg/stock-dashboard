@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { parseWarrantCSV } from '../server/src/services/csvParser';
-import { CBBC_CALL_PRICE_BIN_SIZE, calcCallPriceDistribution, calcStrikePriceDistribution, hasFixedCbbcCallPriceBins } from '../shared/analytics';
+import { CBBC_CALL_PRICE_BIN_SIZE, calcCallPriceDistribution, calcExpiryComparison, calcStrikePriceDistribution, getLatestUnderlyingPrice, hasFixedCbbcCallPriceBins } from '../shared/analytics';
 import { filterProducts } from '../client/src/utils/filter';
 import { DEFAULT_FILTER, DerivativeProduct } from '../shared/types';
 import { hongKongDateString, isIsoDate } from '../shared/date';
@@ -28,14 +28,16 @@ import {
   removeBitcoinMarkersByDate,
   serializeBitcoinMarkers,
 } from '../client/src/utils/bitcoinMarkers';
+import { getCollapseStorageKey, readCollapsedState, writeCollapsedState } from '../client/src/components/charts/collapseState';
 
 const warrantCsv = [
-  'DW Code\tUL\tCall/Put\tStrike Price\tMaturity\tListing\tTotal Issue Size\tO/S (%)\tIV. (%)',
-  '12345\t00700\tCall\t300\t31-12-2027\t01-01-2026\t1000\t50\t32.5',
+  'DW Code\tUL\tCall/Put\tStrike Price\tMaturity\tListing\tTotal Issue Size\tO/S (%)\tIV. (%)\tUL Price',
+  '12345\t00700\tCall\t300\t31-12-2027\t01-01-2026\t1000\t50\t32.5\t305.5',
 ].join('\n');
 const parsed = parseWarrantCSV(Buffer.from(warrantCsv, 'utf8'));
 assert.equal(parsed.products.length, 1);
 assert.equal(parsed.products[0].impliedVolatility, 32.5);
+assert.equal(parsed.products[0].underlyingPrice, 305.5);
 
 const base: DerivativeProduct = {
   code: '1', name: '', type: 'bull', category: 'cbbc', underlying: '00700', issuer: '',
@@ -60,6 +62,19 @@ assert.equal(hasFixedCbbcCallPriceBins([
 ]), false);
 assert.equal(calcStrikePriceDistribution([base]).length, 1);
 assert.equal(calcStrikePriceDistribution([base])[0].totalCount, 1);
+
+const comparisonProducts: DerivativeProduct[] = [
+  { ...base, code: 'put-1', category: 'warrant', type: 'put', strikePrice: 295, maturityDate: '2027-12-31', outstandingQty: 200, entitlementRatio: 2, underlyingPrice: 300 },
+  { ...base, code: 'put-2', category: 'warrant', type: 'put', strikePrice: 330, maturityDate: '2028-01-31', outstandingQty: 100, entitlementRatio: 1, underlyingPrice: 300 },
+  { ...base, code: 'bull-1', category: 'cbbc', type: 'bull', callPrice: 298, outstandingQty: 500, entitlementRatio: 5, underlyingPrice: 300 },
+  { ...base, code: 'bull-2', category: 'cbbc', type: 'bull', callPrice: 350, outstandingQty: 900, entitlementRatio: 3, underlyingPrice: 300 },
+];
+const comparison = calcExpiryComparison(comparisonProducts, 'put', 'bull', 290, 310);
+assert.deepEqual(comparison.map(item => item.date), ['2027-12-31']);
+assert.equal(comparison[0].warrantCount, 1);
+assert.equal(comparison[0].warrantStreetQtyShares, 100);
+assert.equal(comparison[0].cbbcStreetQtyShares, 100);
+assert.equal(getLatestUnderlyingPrice(comparisonProducts), 300);
 
 const missingCall = { ...base, callPrice: undefined };
 const criteria = { ...DEFAULT_FILTER, callPriceMin: 100 };
@@ -164,5 +179,18 @@ assert.equal(OVERLAY_LINE_INTERACTION.silent, true);
 assert.equal(resolveCategoryIndex({ name: '20-40', dataIndex: 0 }, ['10-20', '20-40']), 1);
 assert.equal(resolveCategoryIndex({ dataIndex: 1 }, ['10-20', '20-40']), 1);
 assert.equal(resolveCategoryIndex({ name: 'missing', dataIndex: 99 }, ['10-20', '20-40']), undefined);
+assert.equal(getCollapseStorageKey('callprice'), 'hk-dashboard:chart-collapsed:callprice');
+assert.equal(readCollapsedState(undefined, true), true);
+assert.doesNotThrow(() => writeCollapsedState(undefined, true));
+const originalWindow = (globalThis as any).window;
+const localStore = new Map<string, string>();
+(globalThis as any).window = { localStorage: {
+  getItem: (key: string) => localStore.get(key) ?? null,
+  setItem: (key: string, value: string) => localStore.set(key, value),
+} };
+assert.equal(readCollapsedState('callprice', false), false);
+writeCollapsedState('callprice', true);
+assert.equal(readCollapsedState('callprice', false), true);
+(globalThis as any).window = originalWindow;
 
 console.log('regression checks passed');

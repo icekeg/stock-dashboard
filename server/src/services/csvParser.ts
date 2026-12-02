@@ -217,6 +217,7 @@ export function parseCBBCcsv(buffer: Buffer): { products: DerivativeProduct[]; w
   const lastPriceIdx = findColumnIndex(headers, 'closing price', 'last price', 'price', 'close');
   const ratioIdx = findColumnIndex(headers, 'entitlement ratio', 'entitlement', 'ratio', 'ent. ratio');
   const issueSizeIdx = findColumnIndex(headers, 'total issue size', 'issue size', 'total issued');
+  const underlyingPriceIdx = findColumnIndex(headers, 'ul price', 'underlying price');
 
   console.error(`  CBBC CSV 表头检测: ${headers.length} 列, underlying 列索引=${underlyingIdx}, code 列索引=${codeIdx}, type 列索引=${typeIdx}, issueSize 列索引=${issueSizeIdx}`);
 
@@ -253,6 +254,7 @@ export function parseCBBCcsv(buffer: Buffer): { products: DerivativeProduct[]; w
         type,
         category: 'cbbc' as ProductCategory,
         underlying: (row[underlyingIdx] || '').trim(),
+        underlyingPrice: underlyingPriceIdx >= 0 ? parseNumber(row[underlyingPriceIdx]) || undefined : undefined,
         issuer: (row[issuerIdx] || '').trim(),
         strikePrice: parseNumber(row[strikeIdx]),
         callPrice: callPriceIdx >= 0 ? parseNumber(row[callPriceIdx]) : undefined,
@@ -318,6 +320,7 @@ export function parseWarrantCSV(buffer: Buffer): { products: DerivativeProduct[]
   const issueSizeIdx = findColumnIndex(headers, 'total issue size', 'issue size', 'total issued');
   const deltaIdx = findColumnIndex(headers, 'delta (%)', 'delta');
   const ivIdx = findColumnIndex(headers, 'implied volatility', 'iv. (%)', 'iv (%)', 'iv');
+  const underlyingPriceIdx = findColumnIndex(headers, 'ul price', 'underlying price');
 
   console.error(`  Warrant CSV 表头检测: ${headers.length} 列, underlying 列索引=${underlyingIdx}, code 列索引=${codeIdx}, type 列索引=${typeIdx}, issueSize 列索引=${issueSizeIdx}`);
 
@@ -354,6 +357,7 @@ export function parseWarrantCSV(buffer: Buffer): { products: DerivativeProduct[]
         type,
         category: 'warrant' as ProductCategory,
         underlying: (row[underlyingIdx] || '').trim(),
+        underlyingPrice: underlyingPriceIdx >= 0 ? parseNumber(row[underlyingPriceIdx]) || undefined : undefined,
         issuer: (row[issuerIdx] || '').trim(),
         strikePrice: parseNumber(row[strikeIdx]),
         callPrice: undefined,
