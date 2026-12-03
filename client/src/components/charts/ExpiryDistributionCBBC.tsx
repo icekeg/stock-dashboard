@@ -11,6 +11,7 @@ import {
   buildTooltipFormatter,
 } from './expiryDistribution.shared';
 import ProductDetailModal from '../modals/ProductDetailModal';
+import { readSeriesVisibility, writeSeriesVisibility } from './seriesVisibility';
 import {
   BAR_SERIES_INTERACTION,
   CategoryZoomRange,
@@ -59,7 +60,7 @@ const ExpiryDistributionCBBC: React.FC<Props> = ({ data, products = [], loading 
   const [visibility, setVisibility] = useState<Record<string, boolean>>(() => {
     const init: Record<string, boolean> = {};
     for (const s of SERIES_META) init[s.key] = true;
-    return init;
+    return readSeriesVisibility('expiry-cbbc', init);
   });
 
   // 弹框状态
@@ -68,7 +69,11 @@ const ExpiryDistributionCBBC: React.FC<Props> = ({ data, products = [], loading 
   const [modalProducts, setModalProducts] = useState<DerivativeProduct[]>([]);
 
   const toggleSeries = useCallback((key: string) => {
-    setVisibility(prev => ({ ...prev, [key]: !prev[key] }));
+    setVisibility(prev => {
+      const next = { ...prev, [key]: !prev[key] };
+      writeSeriesVisibility('expiry-cbbc', next);
+      return next;
+    });
   }, []);
 
   const isEmpty =

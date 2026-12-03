@@ -28,6 +28,30 @@ export const EXPIRY_DISTRIBUTION_GROUP = 'expiry-distribution';
 /** 点划线（dashDot）的 ECharts lineStyle.type 配置。与 spec 保持完全一致。 */
 export const DASH_DOT_PATTERN = [10, 3, 3, 3] as const;
 
+/** Fill missing weighted strike values without extrapolating a new trend. */
+export function fillWeightedStrikeValues(values: readonly number[]): number[] {
+  const result = values.map(value => Number.isFinite(value) ? Number(value.toFixed(2)) : 0);
+  const valid = result
+    .map((value, index) => value > 0 ? index : -1)
+    .filter(index => index >= 0);
+  if (valid.length === 0) return result;
+  const first = valid[0];
+  const last = valid[valid.length - 1];
+  for (let i = 0; i < first; i += 1) result[i] = result[first];
+  for (let i = last + 1; i < result.length; i += 1) result[i] = result[last];
+  for (let j = 0; j < valid.length - 1; j += 1) {
+    const left = valid[j];
+    const right = valid[j + 1];
+    const leftValue = result[left];
+    const rightValue = result[right];
+    for (let i = left + 1; i < right; i += 1) {
+      const ratio = (i - left) / (right - left);
+      result[i] = Number((leftValue + (rightValue - leftValue) * ratio).toFixed(2));
+    }
+  }
+  return result;
+}
+
 // ========== 格式化 helper ==========
 
 /** 大数值格式化为「亿 / 万 / 原值」 */
@@ -77,20 +101,23 @@ export function buildTooltipFormatter() {
     const date = list[0]?.axisValue || '';
     let html = `<div style="font-weight:600;margin-bottom:6px;border-bottom:1px solid ${PANEL_COLORS.tooltipBorder};padding-bottom:4px">${date}</div>`;
     for (const p of list) {
-      if (p.value == null) continue;
+      const rawValue = p.data && typeof p.data === 'object' && 'rawValue' in p.data
+        ? p.data.rawValue
+        : p.value;
+      if (rawValue == null) continue;
       const marker = p.marker;
       const name: string = p.seriesName || '';
       let val: string;
       if (name.includes('街货总值')) {
-        val = formatValue(p.value);
+        val = formatValue(rawValue);
       } else if (name.includes('正股数')) {
-        val = formatQty(p.value);
+        val = formatQty(rawValue);
       } else if (name.includes('街货总量')) {
-        val = `${formatValue(p.value)}份`;
+        val = `${formatValue(rawValue)}份`;
       } else if (name.includes('行权价')) {
-        val = formatPrice(p.value);
+        val = formatPrice(rawValue);
       } else {
-        val = `${p.value} 个`;
+        val = `${rawValue} 个`;
       }
       html += `${marker} ${name}: ${val}<br/>`;
     }

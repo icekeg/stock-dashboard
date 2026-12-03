@@ -29,6 +29,8 @@ import {
   serializeBitcoinMarkers,
 } from '../client/src/utils/bitcoinMarkers';
 import { getCollapseStorageKey, readCollapsedState, writeCollapsedState } from '../client/src/components/charts/collapseState';
+import { fillWeightedStrikeValues } from '../client/src/components/charts/expiryDistribution.shared';
+import { readSeriesVisibility, writeSeriesVisibility } from '../client/src/components/charts/seriesVisibility';
 
 const warrantCsv = [
   'DW Code\tUL\tCall/Put\tStrike Price\tMaturity\tListing\tTotal Issue Size\tO/S (%)\tIV. (%)\tUL Price',
@@ -191,6 +193,20 @@ const localStore = new Map<string, string>();
 assert.equal(readCollapsedState('callprice', false), false);
 writeCollapsedState('callprice', true);
 assert.equal(readCollapsedState('callprice', false), true);
+(globalThis as any).window = { localStorage: {
+  getItem: (key: string) => localStore.get(key) ?? null,
+  setItem: (key: string, value: string) => localStore.set(key, value),
+} };
+assert.deepEqual(fillWeightedStrikeValues([320, 0, 0, 340]), [320, 326.67, 333.33, 340]);
+assert.deepEqual(fillWeightedStrikeValues([0, 0, 320, 340]), [320, 320, 320, 340]);
+assert.deepEqual(fillWeightedStrikeValues([320, 340, 0, 0]), [320, 340, 340, 340]);
+assert.deepEqual(fillWeightedStrikeValues([0, 0]), [0, 0]);
+const visibilityDefaults = { call: true, put: true };
+assert.deepEqual(readSeriesVisibility('expiry-warrant', visibilityDefaults), visibilityDefaults);
+writeSeriesVisibility('expiry-warrant', { call: false, put: true, unknown: false });
+assert.deepEqual(readSeriesVisibility('expiry-warrant', visibilityDefaults), { call: false, put: true });
+(globalThis as any).window.localStorage.setItem('hk-dashboard:chart-visibility:expiry-warrant', '{bad');
+assert.deepEqual(readSeriesVisibility('expiry-warrant', visibilityDefaults), visibilityDefaults);
 (globalThis as any).window = originalWindow;
 
 console.log('regression checks passed');

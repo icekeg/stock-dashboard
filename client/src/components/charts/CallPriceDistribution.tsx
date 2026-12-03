@@ -5,6 +5,7 @@ import { ChartSnapshotPayload } from '@shared/snapshot';
 import { calcCallPriceDistribution, hasFixedCbbcCallPriceBins } from '@shared/analytics';
 import ProductDetailModal from '../modals/ProductDetailModal';
 import SnapshotToolbar from './SnapshotToolbar';
+import { readSeriesVisibility, writeSeriesVisibility } from './seriesVisibility';
 import {
   BAR_SERIES_INTERACTION,
   CategoryZoomRange,
@@ -84,11 +85,15 @@ const CallPriceDistribution: React.FC<CallPriceDistributionProps> = ({
   const [visibility, setVisibility] = useState<Record<string, boolean>>(() => {
     const init: Record<string, boolean> = {};
     for (const s of SERIES_META) init[s.key] = true;
-    return init;
+    return readSeriesVisibility('callprice', init);
   });
 
   const toggleSeries = useCallback((key: string) => {
-    setVisibility(prev => ({ ...prev, [key]: !prev[key] }));
+    setVisibility(prev => {
+      const next = { ...prev, [key]: !prev[key] };
+      writeSeriesVisibility('callprice', next);
+      return next;
+    });
   }, []);
 
   useEffect(() => {

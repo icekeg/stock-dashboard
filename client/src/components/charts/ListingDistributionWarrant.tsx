@@ -4,6 +4,7 @@ import { ListingDateDistributionItem, DerivativeProduct, ProductType, ProductCat
 import { ChartSnapshotPayload } from '@shared/snapshot';
 import ProductDetailModal from '../modals/ProductDetailModal';
 import SnapshotToolbar from './SnapshotToolbar';
+import { readSeriesVisibility, writeSeriesVisibility } from './seriesVisibility';
 import {
   BAR_SERIES_INTERACTION,
   CategoryZoomRange,
@@ -70,11 +71,15 @@ const ListingDistributionWarrant: React.FC<Props> = ({ data, products = [], load
   const [visibility, setVisibility] = useState<Record<string, boolean>>(() => {
     const init: Record<string, boolean> = {};
     for (const s of SERIES_META) init[s.key] = true;
-    return init;
+    return readSeriesVisibility('listing-warrant', init);
   });
 
   const toggleSeries = useCallback((key: string) => {
-    setVisibility(prev => ({ ...prev, [key]: !prev[key] }));
+    setVisibility(prev => {
+      const next = { ...prev, [key]: !prev[key] };
+      writeSeriesVisibility('listing-warrant', next);
+      return next;
+    });
   }, []);
 
   const isEmpty = effectiveData.every(d => d.callCount === 0 && d.putCount === 0);

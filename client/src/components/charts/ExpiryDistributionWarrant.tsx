@@ -9,7 +9,9 @@ import {
   formatValue,
   formatPrice,
   buildTooltipFormatter,
+  fillWeightedStrikeValues,
 } from './expiryDistribution.shared';
+import { readSeriesVisibility, writeSeriesVisibility } from './seriesVisibility';
 import ProductDetailModal from '../modals/ProductDetailModal';
 import {
   BAR_SERIES_INTERACTION,
@@ -59,7 +61,7 @@ const ExpiryDistributionWarrant: React.FC<Props> = ({ data, products = [], loadi
   const [visibility, setVisibility] = useState<Record<string, boolean>>(() => {
     const init: Record<string, boolean> = {};
     for (const s of SERIES_META) init[s.key] = true;
-    return init;
+    return readSeriesVisibility('expiry-warrant', init);
   });
 
   // 弹框状态
@@ -68,7 +70,11 @@ const ExpiryDistributionWarrant: React.FC<Props> = ({ data, products = [], loadi
   const [modalProducts, setModalProducts] = useState<DerivativeProduct[]>([]);
 
   const toggleSeries = useCallback((key: string) => {
-    setVisibility(prev => ({ ...prev, [key]: !prev[key] }));
+    setVisibility(prev => {
+      const next = { ...prev, [key]: !prev[key] };
+      writeSeriesVisibility('expiry-warrant', next);
+      return next;
+    });
   }, []);
 
   // 空数据判定：所有窝轮相关字段累加为 0
@@ -136,6 +142,10 @@ const ExpiryDistributionWarrant: React.FC<Props> = ({ data, products = [], loadi
 
     const v = visibility;
     const emptyArr = dates.map(() => null);
+    const rawCallWeightedStrike = data.map(d => +d.callWarrantWeightedStrike.toFixed(2));
+    const rawPutWeightedStrike = data.map(d => +d.putWarrantWeightedStrike.toFixed(2));
+    const callWeightedStrike = fillWeightedStrikeValues(rawCallWeightedStrike);
+    const putWeightedStrike = fillWeightedStrikeValues(rawPutWeightedStrike);
 
     const option: echarts.EChartsOption = {
       title: {
@@ -294,7 +304,7 @@ const ExpiryDistributionWarrant: React.FC<Props> = ({ data, products = [], loadi
           type: 'line',
           yAxisIndex: 3,
           data: v.callWarrantWeightedStrike
-            ? data.map(d => +d.callWarrantWeightedStrike.toFixed(2))
+            ? callWeightedStrike.map((value, index) => ({ value, rawValue: rawCallWeightedStrike[index] }))
             : emptyArr,
           smooth: true,
           lineStyle: { color: '#f59e0b', width: 2, type: 'dashed' },
@@ -308,7 +318,7 @@ const ExpiryDistributionWarrant: React.FC<Props> = ({ data, products = [], loadi
           type: 'line',
           yAxisIndex: 3,
           data: v.putWarrantWeightedStrike
-            ? data.map(d => +d.putWarrantWeightedStrike.toFixed(2))
+            ? putWeightedStrike.map((value, index) => ({ value, rawValue: rawPutWeightedStrike[index] }))
             : emptyArr,
           smooth: true,
           lineStyle: { color: '#c084fc', width: 2, type: 'dashed' },

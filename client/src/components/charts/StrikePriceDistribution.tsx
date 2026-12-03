@@ -4,6 +4,7 @@ import { StrikePriceDistributionItem, DerivativeProduct, ProductType, ProductCat
 import { ChartSnapshotPayload } from '@shared/snapshot';
 import ProductDetailModal from '../modals/ProductDetailModal';
 import SnapshotToolbar from './SnapshotToolbar';
+import { readSeriesVisibility, writeSeriesVisibility } from './seriesVisibility';
 import {
   BAR_SERIES_INTERACTION,
   CategoryZoomRange,
@@ -74,11 +75,15 @@ const StrikePriceDistribution: React.FC<StrikePriceDistributionProps> = ({ data,
   const [visibility, setVisibility] = useState<Record<string, boolean>>(() => {
     const init: Record<string, boolean> = {};
     for (const s of SERIES_META) init[s.key] = true;
-    return init;
+    return readSeriesVisibility('strikeprice', init);
   });
 
   const toggleSeries = useCallback((key: string) => {
-    setVisibility(prev => ({ ...prev, [key]: !prev[key] }));
+    setVisibility(prev => {
+      const next = { ...prev, [key]: !prev[key] };
+      writeSeriesVisibility('strikeprice', next);
+      return next;
+    });
   }, []);
 
   useEffect(() => {

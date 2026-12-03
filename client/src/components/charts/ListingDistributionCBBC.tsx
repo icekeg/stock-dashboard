@@ -4,6 +4,7 @@ import { ListingDateDistributionItem, DerivativeProduct, ProductType } from '@sh
 import { ChartSnapshotPayload } from '@shared/snapshot';
 import ProductDetailModal from '../modals/ProductDetailModal';
 import SnapshotToolbar from './SnapshotToolbar';
+import { readSeriesVisibility, writeSeriesVisibility } from './seriesVisibility';
 import {
   BAR_SERIES_INTERACTION,
   CategoryZoomRange,
@@ -70,11 +71,15 @@ const ListingDistributionCBBC: React.FC<Props> = ({ data, products = [], loading
   const [visibility, setVisibility] = useState<Record<string, boolean>>(() => {
     const init: Record<string, boolean> = {};
     for (const s of SERIES_META) init[s.key] = true;
-    return init;
+    return readSeriesVisibility('listing-cbbc', init);
   });
 
   const toggleSeries = useCallback((key: string) => {
-    setVisibility(prev => ({ ...prev, [key]: !prev[key] }));
+    setVisibility(prev => {
+      const next = { ...prev, [key]: !prev[key] };
+      writeSeriesVisibility('listing-cbbc', next);
+      return next;
+    });
   }, []);
 
   const isEmpty = effectiveData.every(d => d.bullCount === 0 && d.bearCount === 0);
