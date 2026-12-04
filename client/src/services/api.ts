@@ -141,6 +141,23 @@ export async function fetchSnapshot(date: string): Promise<{ data: DerivativePro
   return response.data;
 }
 
+export interface UnderlyingPricePoint {
+  expiryDate: string;
+  priceDate: string;
+  price: number;
+}
+
+export async function fetchUnderlyingPriceAtDates(
+  underlying: string,
+  dates: string[],
+): Promise<{ data: UnderlyingPricePoint[] }> {
+  const response = await axios.get<{ data: UnderlyingPricePoint[] }>(
+    `${API_BASE}/underlying-price-at-dates`,
+    { params: { underlying, dates: dates.join(',') }, timeout: 60000 },
+  );
+  return response.data;
+}
+
 /**
  * 保存图表快照
  */

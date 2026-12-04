@@ -1,8 +1,9 @@
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo, useEffect } from 'react';
+import { DerivativeProduct } from '@shared/types';
 import { useUnderlying } from '../hooks/useUnderlying';
 import { useFilters } from '../hooks/useFilters';
 import { useDerivativesData } from '../hooks/useDerivativesData';
-import { forceDownload } from '../services/api';
+import { forceDownload, fetchSnapshot, fetchUnderlyingPriceAtDates, UnderlyingPricePoint } from '../services/api';
 import UnderlyingSelector from '../components/filters/UnderlyingSelector';
 import TimeSelector, { DataMode } from '../components/filters/TimeSelector';
 import OutstandingPctFilter from '../components/filters/OutstandingPctFilter';
@@ -23,6 +24,7 @@ import {
   calcListingDateDistribution,
   getLatestUnderlyingPrice,
 } from '../utils/analytics';
+import { filterProducts } from '../utils/filter';
 
 /**
  * 港股衍生品分析看板 — 主应用组件
@@ -76,6 +78,11 @@ const HongKongPage: React.FC<HongKongPageProps> = ({ onOpenBitcoin }) => {
 
   // 快照对比面板状态
   const [showComparison, setShowComparison] = useState(false);
+  const [expirySourceDate, setExpirySourceDate] = useState('live');
+  const [expiryHistoryProducts, setExpiryHistoryProducts] = useState<DerivativeProduct[] | null>(null);
+  const [expiryHistoryLoading, setExpiryHistoryLoading] = useState(false);
+  const [expiryHistoryError, setExpiryHistoryError] = useState('');
+  const [expiryUnderlyingPrices, setExpiryUnderlyingPrices] = useState<UnderlyingPricePoint[]>([]);
 
   // 数据与分析
   const {
@@ -137,6 +144,60 @@ const HongKongPage: React.FC<HongKongPageProps> = ({ onOpenBitcoin }) => {
       listingDateDistribution: calcListingDateDistribution(chartProducts),
     };
   }, [analytics, chartProducts, osPctMin, osPctMax]);
+
+  const expiryChartProducts = useMemo(() => {
+    if (!expiryHistoryProducts) return chartProducts;
+    const filtered = filterProducts(expiryHistoryProducts, filters, null);
+    if (osPctMin === 0 && osPctMax === 100) return filtered;
+    return filtered.filter(p => p.outstandingPct >= osPctMin && p.outstandingPct <= osPctMax);
+  }, [expiryHistoryProducts, chartProducts, filters, osPctMin, osPctMax]);
+
+  const expiryChartData = useMemo(
+    () => calcExpiryDistribution(expiryChartProducts),
+    [expiryChartProducts],
+  );
+
+  const handleExpirySourceDateChange = useCallback(async (date: string) => {
+    if (!selectedUnderlying || date === expirySourceDate) return;
+    setExpiryHistoryError('');
+    if (date === 'live') {
+      setExpirySourceDate('live');
+      setExpiryHistoryProducts(null);
+      return;
+    }
+    setExpiryHistoryLoading(true);
+    try {
+      const result = await fetchSnapshot(date);
+      const upper = selectedUnderlying.trim().toUpperCase();
+      const scoped = result.data.filter(product => product.underlying.toUpperCase() === upper);
+      if (scoped.length === 0) throw new Error(`日期 ${date} 没有该正股数据`);
+      setExpiryHistoryProducts(scoped);
+      setExpirySourceDate(date);
+    } catch (error) {
+      setExpiryHistoryError((error as Error).message || '历史数据加载失败');
+    } finally {
+      setExpiryHistoryLoading(false);
+    }
+  }, [selectedUnderlying, expirySourceDate]);
+
+  useEffect(() => {
+    setExpirySourceDate('live');
+    setExpiryHistoryProducts(null);
+    setExpiryHistoryError('');
+  }, [selectedUnderlying]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const dates = expiryChartData.map(item => item.date).filter(date => /^\d{4}-\d{2}-\d{2}$/.test(date));
+    if (!selectedUnderlying || dates.length === 0) {
+      setExpiryUnderlyingPrices([]);
+      return () => { cancelled = true; };
+    }
+    fetchUnderlyingPriceAtDates(selectedUnderlying, dates)
+      .then(result => { if (!cancelled) setExpiryUnderlyingPrices(result.data); })
+      .catch(() => { if (!cancelled) setExpiryUnderlyingPrices([]); });
+    return () => { cancelled = true; };
+  }, [selectedUnderlying, expiryChartData]);
 
   // 判断是否禁用了 CBBC（仅选了窝轮）
   const cbbcDisabled = !filters.categories.includes('cbbc');
@@ -351,9 +412,14 @@ const HongKongPage: React.FC<HongKongPageProps> = ({ onOpenBitcoin }) => {
                 <OutstandingPctFilter min={osPctMin} max={osPctMax} onRangeChange={handleOsPctChange} />
               </div>
               <ExpiryDistribution
-                data={chartAnalytics?.expiryDistribution ?? []}
-                products={chartProducts}
-                loading={dataLoading}
+                data={expiryChartData}
+                products={expiryChartProducts}
+                loading={dataLoading || expiryHistoryLoading}
+                underlying={selectedUnderlying}
+                selectedDate={expirySourceDate}
+                onDateChange={handleExpirySourceDateChange}
+                historyError={expiryHistoryError}
+                underlyingPrices={expiryUnderlyingPrices}
               />
               <div className="flex flex-col gap-3">
                 <CollapsibleChart title="牛证-沽证对照表" storageKey="expiry-comparison-bull-put">

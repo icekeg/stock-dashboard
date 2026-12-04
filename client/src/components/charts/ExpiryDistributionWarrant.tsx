@@ -13,6 +13,7 @@ import {
 } from './expiryDistribution.shared';
 import { readSeriesVisibility, writeSeriesVisibility } from './seriesVisibility';
 import ProductDetailModal from '../modals/ProductDetailModal';
+import type { UnderlyingPricePoint } from '../../services/api';
 import {
   BAR_SERIES_INTERACTION,
   CategoryZoomRange,
@@ -29,6 +30,7 @@ interface Props {
   data: ExpiryDistributionItem[];
   products?: DerivativeProduct[];
   loading?: boolean;
+  underlyingPrices?: UnderlyingPricePoint[];
 }
 
 /** 窝轮图：8 个系列 */
@@ -43,6 +45,7 @@ const SERIES_META: SeriesMeta[] = [
   { key: 'putWarrantWeightedStrike',  name: '沽轮加权行权价',     color: '#c084fc', icon: 'dashed' },
   { key: 'callIssuerWeightedStrike',  name: '购轮券商加权行权价', color: '#ea580c', icon: 'dashed' },
   { key: 'putIssuerWeightedStrike',   name: '沽轮券商加权行权价', color: '#7c3aed', icon: 'dashed' },
+  { key: 'underlyingPrice',            name: '正股价格',           color: '#22c55e', icon: 'line' },
 ];
 
 /**
@@ -53,7 +56,7 @@ const SERIES_META: SeriesMeta[] = [
  * - 空数据自判：所有窝轮系列均为 0 → 展示"暂无窝轮到期数据"，不渲染空 ECharts 实例
  * - onChartReady 时把 chart.group 赋值为 EXPIRY_DISTRIBUTION_GROUP，供容器通过 echarts.connect 联动
  */
-const ExpiryDistributionWarrant: React.FC<Props> = ({ data, products = [], loading = false }) => {
+const ExpiryDistributionWarrant: React.FC<Props> = ({ data, products = [], loading = false, underlyingPrices = [] }) => {
   const chartRef = useRef<HTMLDivElement>(null);
   const instanceRef = useRef<echarts.ECharts>();
   const zoomRangeRef = useRef<CategoryZoomRange>();
@@ -61,6 +64,7 @@ const ExpiryDistributionWarrant: React.FC<Props> = ({ data, products = [], loadi
   const [visibility, setVisibility] = useState<Record<string, boolean>>(() => {
     const init: Record<string, boolean> = {};
     for (const s of SERIES_META) init[s.key] = true;
+    init.underlyingPrice = false;
     return readSeriesVisibility('expiry-warrant', init);
   });
 
@@ -146,6 +150,11 @@ const ExpiryDistributionWarrant: React.FC<Props> = ({ data, products = [], loadi
     const rawPutWeightedStrike = data.map(d => +d.putWarrantWeightedStrike.toFixed(2));
     const callWeightedStrike = fillWeightedStrikeValues(rawCallWeightedStrike);
     const putWeightedStrike = fillWeightedStrikeValues(rawPutWeightedStrike);
+    const priceByExpiry = new Map(underlyingPrices.map(point => [point.expiryDate, point]));
+    const underlyingPriceData = dates.map(date => {
+      const point = priceByExpiry.get(date);
+      return point ? { value: point.price, rawValue: point.price, sourceDate: point.priceDate } : null;
+    });
 
     const option: echarts.EChartsOption = {
       title: {
@@ -212,7 +221,7 @@ const ExpiryDistributionWarrant: React.FC<Props> = ({ data, products = [], loadi
         },
         {
           type: 'value',
-          name: '加权行权价',
+          name: '行权价 / 正股价',
           nameTextStyle: { fontSize: 11, color: PANEL_COLORS.axisLabel },
           axisLabel: {
             fontSize: 10,
@@ -326,6 +335,19 @@ const ExpiryDistributionWarrant: React.FC<Props> = ({ data, products = [], loadi
           symbol: 'triangle',
           symbolSize: 5,
         },
+        {
+          ...OVERLAY_LINE_INTERACTION,
+          name: '正股价格',
+          type: 'line',
+          yAxisIndex: 3,
+          data: v.underlyingPrice ? underlyingPriceData : emptyArr,
+          connectNulls: true,
+          smooth: true,
+          lineStyle: { color: '#22c55e', width: 2, type: 'solid' },
+          itemStyle: { color: '#22c55e' },
+          symbol: 'circle',
+          symbolSize: 5,
+        },
         // 购/沽轮券商加权行权价（虚线，按发行量正股数加权）
         {
           ...OVERLAY_LINE_INTERACTION,
@@ -363,7 +385,7 @@ const ExpiryDistributionWarrant: React.FC<Props> = ({ data, products = [], loadi
     chart.setOption(option, true);
     // 当 chart div 从 display:none 切回 block 时，需要 resize 以适配容器尺寸
     chart.resize();
-  }, [data, loading, visibility, isEmpty]);
+  }, [data, loading, visibility, isEmpty, underlyingPrices]);
 
   useEffect(() => {
     const handleResize = () => instanceRef.current?.resize();

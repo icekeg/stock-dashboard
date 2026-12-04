@@ -108,7 +108,12 @@ export function buildTooltipFormatter() {
       const marker = p.marker;
       const name: string = p.seriesName || '';
       let val: string;
-      if (name.includes('街货总值')) {
+      if (name.includes('正股价格')) {
+        const sourceDate = p.data && typeof p.data === 'object' && 'sourceDate' in p.data
+          ? `（来源 ${String(p.data.sourceDate)}）`
+          : '';
+        val = `${formatPrice(Number(rawValue))}${sourceDate}`;
+      } else if (name.includes('街货总值')) {
         val = formatValue(rawValue);
       } else if (name.includes('正股数')) {
         val = formatQty(rawValue);

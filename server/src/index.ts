@@ -14,6 +14,7 @@ import { isCacheValid, hasTodayCache } from './services/cacheService';
 import { parseCBBCcsv, parseWarrantCSV } from './services/csvParser';
 import { hongKongDateString, isIsoDate } from '../../shared/date';
 import { DerivativeProduct } from '../../shared/types';
+import { getUnderlyingPriceAtDates } from './services/underlyingPriceHistory';
 
 function findProjectRoot(startDir: string): string {
   let current = startDir;
@@ -171,6 +172,22 @@ app.get('/api/snapshot/:date', async (req, res) => {
     } else {
       res.status(500).json({ error: (error as Error).message });
     }
+  }
+});
+
+app.get('/api/underlying-price-at-dates', async (req, res) => {
+  try {
+    const underlying = typeof req.query.underlying === 'string' ? req.query.underlying.trim() : '';
+    const rawDates = typeof req.query.dates === 'string' ? req.query.dates : '';
+    const dates = [...new Set(rawDates.split(',').map(value => value.trim()).filter(isIsoDate))];
+    if (!underlying || !/^[A-Za-z0-9]+$/.test(underlying) || dates.length === 0 || dates.length > 500) {
+      res.status(400).json({ error: '需要有效的 underlying 和 dates 参数' });
+      return;
+    }
+    const data = await getUnderlyingPriceAtDates(underlying, dates);
+    res.json({ data });
+  } catch (error) {
+    res.status(500).json({ error: (error as Error).message });
   }
 });
 

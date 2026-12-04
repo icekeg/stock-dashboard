@@ -25,6 +25,24 @@ function findProjectRoot(startDir: string): string {
 const PROJECT_ROOT = process.env.PROJECT_ROOT || findProjectRoot(process.cwd());
 const CACHE_DIR = path.join(PROJECT_ROOT, 'data/cache');
 
+export function getDailyCachePath(type: 'cbbc' | 'warrant', date: string): string {
+  return path.join(CACHE_DIR, `${type}_${date}.csv`);
+}
+
+export async function getDailyCacheDates(): Promise<string[]> {
+  await ensureCacheDir();
+  const files = await fs.readdir(CACHE_DIR);
+  const cbbc = new Set<string>();
+  const warrant = new Set<string>();
+  for (const file of files) {
+    const cbbcMatch = file.match(/^cbbc_(\d{4}-\d{2}-\d{2})\.csv$/);
+    if (cbbcMatch) cbbc.add(cbbcMatch[1]);
+    const warrantMatch = file.match(/^warrant_(\d{4}-\d{2}-\d{2})\.csv$/);
+    if (warrantMatch) warrant.add(warrantMatch[1]);
+  }
+  return [...cbbc].filter(date => warrant.has(date)).sort();
+}
+
 /** 缓存有效期：2 天（毫秒） */
 const CACHE_TTL_MS = 2 * 24 * 60 * 60 * 1000;
 
