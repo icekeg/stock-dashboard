@@ -3,7 +3,7 @@ import { DerivativeProduct } from '@shared/types';
 import { useUnderlying } from '../hooks/useUnderlying';
 import { useFilters } from '../hooks/useFilters';
 import { useDerivativesData } from '../hooks/useDerivativesData';
-import { forceDownload, fetchSnapshot, fetchUnderlyingPriceAtDates, UnderlyingPricePoint } from '../services/api';
+import { forceDownload, fetchSnapshot, fetchUnderlyingPriceAtDates, syncHistoricalExpiryWarrants, UnderlyingPricePoint } from '../services/api';
 import UnderlyingSelector from '../components/filters/UnderlyingSelector';
 import TimeSelector, { DataMode } from '../components/filters/TimeSelector';
 import OutstandingPctFilter from '../components/filters/OutstandingPctFilter';
@@ -83,6 +83,9 @@ const HongKongPage: React.FC<HongKongPageProps> = ({ onOpenBitcoin }) => {
   const [expiryHistoryLoading, setExpiryHistoryLoading] = useState(false);
   const [expiryHistoryError, setExpiryHistoryError] = useState('');
   const [expiryUnderlyingPrices, setExpiryUnderlyingPrices] = useState<UnderlyingPricePoint[]>([]);
+  const [historicalExpiryRefreshKey, setHistoricalExpiryRefreshKey] = useState(0);
+  const [historicalExpirySyncing, setHistoricalExpirySyncing] = useState(false);
+  const [historicalExpiryMessage, setHistoricalExpiryMessage] = useState('');
 
   // 数据与分析
   const {
@@ -152,10 +155,7 @@ const HongKongPage: React.FC<HongKongPageProps> = ({ onOpenBitcoin }) => {
     return filtered.filter(p => p.outstandingPct >= osPctMin && p.outstandingPct <= osPctMax);
   }, [expiryHistoryProducts, chartProducts, filters, osPctMin, osPctMax]);
 
-  const expiryChartData = useMemo(
-    () => calcExpiryDistribution(expiryChartProducts),
-    [expiryChartProducts],
-  );
+  const expiryChartData = useMemo(() => calcExpiryDistribution(expiryChartProducts), [expiryChartProducts]);
 
   const handleExpirySourceDateChange = useCallback(async (date: string) => {
     if (!selectedUnderlying || date === expirySourceDate) return;
@@ -185,6 +185,21 @@ const HongKongPage: React.FC<HongKongPageProps> = ({ onOpenBitcoin }) => {
     setExpiryHistoryProducts(null);
     setExpiryHistoryError('');
   }, [selectedUnderlying]);
+
+  const handleSyncHistoricalExpiry = useCallback(async () => {
+    if (!selectedUnderlying || historicalExpirySyncing) return;
+    setHistoricalExpirySyncing(true);
+    setHistoricalExpiryMessage('');
+    try {
+      const result = await syncHistoricalExpiryWarrants(selectedUnderlying);
+      setHistoricalExpiryRefreshKey(key => key + 1);
+      setHistoricalExpiryMessage(`新增 ${result.recorded} 天，更新 ${result.updated} 天，跳过 ${result.skipped} 个缓存文件`);
+    } catch (error) {
+      setHistoricalExpiryMessage(`整理失败：${(error as Error).message || '请求失败'}`);
+    } finally {
+      setHistoricalExpirySyncing(false);
+    }
+  }, [selectedUnderlying, historicalExpirySyncing]);
 
   useEffect(() => {
     let cancelled = false;
@@ -420,6 +435,10 @@ const HongKongPage: React.FC<HongKongPageProps> = ({ onOpenBitcoin }) => {
                 onDateChange={handleExpirySourceDateChange}
                 historyError={expiryHistoryError}
                 underlyingPrices={expiryUnderlyingPrices}
+                historicalRefreshKey={historicalExpiryRefreshKey}
+                onSyncHistoricalExpiry={handleSyncHistoricalExpiry}
+                historicalSyncing={historicalExpirySyncing}
+                historicalSyncMessage={historicalExpiryMessage}
               />
               <div className="flex flex-col gap-3">
                 <CollapsibleChart title="牛证-沽证对照表" storageKey="expiry-comparison-bull-put">

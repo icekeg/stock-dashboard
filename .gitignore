@@ -9,6 +9,7 @@ dist/
 data/cache/
 data/bitcoin/
 data/snapshots/
+data/expiry-warrant-history/
 data/*.zip
 
 # Local configuration

@@ -158,6 +158,48 @@ export async function fetchUnderlyingPriceAtDates(
   return response.data;
 }
 
+export interface HistoricalExpiryWarrantStats {
+  callWarrantCount: number;
+  putWarrantCount: number;
+  callStreetQtyShares: number;
+  putStreetQtyShares: number;
+  callWarrantWeightedStrike: number;
+  putWarrantWeightedStrike: number;
+}
+
+export interface HistoricalExpiryWarrantRecord {
+  sourceDate: string;
+  underlying: string;
+  underlyingPrice: number | null;
+  products: DerivativeProduct[];
+  stats: HistoricalExpiryWarrantStats;
+}
+
+export interface HistoricalExpirySyncResult {
+  underlying: string;
+  recorded: number;
+  updated: number;
+  skipped: number;
+  total: number;
+}
+
+export async function syncHistoricalExpiryWarrants(underlying: string): Promise<HistoricalExpirySyncResult> {
+  const response = await axios.post<HistoricalExpirySyncResult>(
+    `${API_BASE}/historical-expiry-warrants/sync`,
+    {},
+    { params: { underlying }, timeout: 120000 },
+  );
+  return response.data;
+}
+
+export async function fetchHistoricalExpiryWarrants(underlying: string): Promise<{ underlying: string; data: HistoricalExpiryWarrantRecord[] }> {
+  const response = await axios.get<{ underlying: string; data: HistoricalExpiryWarrantRecord[] }>(
+    `${API_BASE}/historical-expiry-warrants`,
+    { params: { underlying }, timeout: DATA_TIMEOUT },
+  );
+  return response.data;
+}
+
 /**
  * 保存图表快照
  */

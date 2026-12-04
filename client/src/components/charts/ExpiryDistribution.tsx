@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import * as echarts from 'echarts';
 import { ExpiryDistributionItem, DerivativeProduct } from '@shared/types';
-import { fetchCacheDates } from '../../services/api';
 import type { UnderlyingPricePoint } from '../../services/api';
+import { fetchCacheDates } from '../../services/api';
 import ExpiryDistributionWarrant from './ExpiryDistributionWarrant';
 import ExpiryDistributionCBBC from './ExpiryDistributionCBBC';
 import CollapsibleChart from './CollapsibleChart';
+import HistoricalExpiryWarrantChart from './HistoricalExpiryWarrantChart';
 import { EXPIRY_DISTRIBUTION_GROUP } from './expiryDistribution.shared';
 
 interface ExpiryDistributionProps {
@@ -17,6 +18,10 @@ interface ExpiryDistributionProps {
   onDateChange?: (date: string) => void | Promise<void>;
   historyError?: string;
   underlyingPrices?: UnderlyingPricePoint[];
+  historicalRefreshKey?: number;
+  onSyncHistoricalExpiry?: () => void | Promise<void>;
+  historicalSyncing?: boolean;
+  historicalSyncMessage?: string;
 }
 
 /**
@@ -28,10 +33,10 @@ interface ExpiryDistributionProps {
  *      卸载时 disconnect，处理 React StrictMode 双挂载幂等性
  */
 const ExpiryDistribution: React.FC<ExpiryDistributionProps> = ({
-  data, products = [], loading = false, underlying = null, selectedDate = 'live', onDateChange, historyError, underlyingPrices = [],
+  data, products = [], loading = false, underlying = null, selectedDate = 'live', onDateChange, historyError, underlyingPrices = [], historicalRefreshKey = 0,
+  onSyncHistoricalExpiry, historicalSyncing = false, historicalSyncMessage = '',
 }) => {
   const [cacheDates, setCacheDates] = useState<string[]>([]);
-
   useEffect(() => {
     if (!underlying) {
       setCacheDates([]);
@@ -48,7 +53,10 @@ const ExpiryDistribution: React.FC<ExpiryDistributionProps> = ({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-center justify-end gap-2 text-xs text-slate-300">
+      <CollapsibleChart
+        title="窝轮到期分布曲线"
+        storageKey="expiry-warrant"
+        headerActions={<div className="flex items-center gap-2 text-xs text-slate-300">
         <label htmlFor="expiry-distribution-date">数据日期</label>
         <select
           id="expiry-distribution-date"
@@ -62,11 +70,17 @@ const ExpiryDistribution: React.FC<ExpiryDistributionProps> = ({
         </select>
         {selectedDate !== 'live' && <span className="text-amber-300">历史缓存</span>}
         {historyError && <span className="text-red-300">{historyError}</span>}
-      </div>
-      {/* 窝轮图：8 系列 */}
-      <CollapsibleChart title="窝轮到期分布曲线" storageKey="expiry-warrant">
+      </div>}
+      >
         <ExpiryDistributionWarrant data={data} products={products} loading={loading} underlyingPrices={underlyingPrices} />
       </CollapsibleChart>
+      <HistoricalExpiryWarrantChart
+        underlying={underlying}
+        refreshKey={historicalRefreshKey}
+        onSync={onSyncHistoricalExpiry}
+        syncing={historicalSyncing}
+        syncMessage={historicalSyncMessage}
+      />
       {/* 牛熊证图：8 系列（牛/熊拆分） */}
       <CollapsibleChart title="牛熊证到期分布曲线" storageKey="expiry-cbbc">
         <ExpiryDistributionCBBC data={data} products={products} loading={loading} />

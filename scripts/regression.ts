@@ -31,6 +31,7 @@ import {
 import { getCollapseStorageKey, readCollapsedState, writeCollapsedState } from '../client/src/components/charts/collapseState';
 import { fillWeightedStrikeValues } from '../client/src/components/charts/expiryDistribution.shared';
 import { readSeriesVisibility, writeSeriesVisibility } from '../client/src/components/charts/seriesVisibility';
+import { calculateHistoricalExpiryWarrantStats } from '../server/src/services/historicalExpiryWarrantService';
 
 const warrantCsv = [
   'DW Code\tUL\tCall/Put\tStrike Price\tMaturity\tListing\tTotal Issue Size\tO/S (%)\tIV. (%)\tUL Price',
@@ -77,6 +78,19 @@ assert.equal(comparison[0].warrantCount, 1);
 assert.equal(comparison[0].warrantStreetQtyShares, 100);
 assert.equal(comparison[0].cbbcStreetQtyShares, 100);
 assert.equal(getLatestUnderlyingPrice(comparisonProducts), 300);
+
+const historicalStats = calculateHistoricalExpiryWarrantStats([
+  { ...base, category: 'warrant', type: 'call', outstandingQty: 200, entitlementRatio: 2, strikePrice: 300 },
+  { ...base, category: 'warrant', type: 'put', outstandingQty: 100, entitlementRatio: 1, strikePrice: 330 },
+]);
+assert.deepEqual(historicalStats, {
+  callWarrantCount: 1,
+  putWarrantCount: 1,
+  callStreetQtyShares: 100,
+  putStreetQtyShares: 100,
+  callWarrantWeightedStrike: 300,
+  putWarrantWeightedStrike: 330,
+});
 
 const missingCall = { ...base, callPrice: undefined };
 const criteria = { ...DEFAULT_FILTER, callPriceMin: 100 };

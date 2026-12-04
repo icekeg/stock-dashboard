@@ -15,6 +15,7 @@ import { parseCBBCcsv, parseWarrantCSV } from './services/csvParser';
 import { hongKongDateString, isIsoDate } from '../../shared/date';
 import { DerivativeProduct } from '../../shared/types';
 import { getUnderlyingPriceAtDates } from './services/underlyingPriceHistory';
+import { readHistoricalExpiryWarrants, syncHistoricalExpiryWarrants } from './services/historicalExpiryWarrantService';
 
 function findProjectRoot(startDir: string): string {
   let current = startDir;
@@ -187,6 +188,44 @@ app.get('/api/underlying-price-at-dates', async (req, res) => {
     const data = await getUnderlyingPriceAtDates(underlying, dates);
     res.json({ data });
   } catch (error) {
+    res.status(500).json({ error: (error as Error).message });
+  }
+});
+
+// ========== 历史到期窝轮数据 ==========
+// These endpoints operate only on the persistent history directory. The
+// synchronisation endpoint is the sole operation that scans data/cache.
+function queryUnderlying(req: express.Request): string | null {
+  const value = typeof req.query.underlying === 'string' ? req.query.underlying.trim() : '';
+  return isSafeUnderlying(value) ? value.toUpperCase() : null;
+}
+
+app.post('/api/historical-expiry-warrants/sync', async (req, res) => {
+  const underlying = queryUnderlying(req);
+  if (!underlying) {
+    res.status(400).json({ error: '需要有效的 underlying 参数' });
+    return;
+  }
+  try {
+    const result = await syncHistoricalExpiryWarrants(underlying);
+    res.json(result);
+  } catch (error) {
+    console.error('Historical expiry warrant sync error:', error);
+    res.status(500).json({ error: (error as Error).message });
+  }
+});
+
+app.get('/api/historical-expiry-warrants', async (req, res) => {
+  const underlying = queryUnderlying(req);
+  if (!underlying) {
+    res.status(400).json({ error: '需要有效的 underlying 参数' });
+    return;
+  }
+  try {
+    const data = await readHistoricalExpiryWarrants(underlying);
+    res.json({ underlying, data });
+  } catch (error) {
+    console.error('Historical expiry warrant read error:', error);
     res.status(500).json({ error: (error as Error).message });
   }
 });
