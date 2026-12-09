@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import * as echarts from 'echarts';
 import { StrikePriceDistributionItem, DerivativeProduct, ProductType, ProductCategory, TYPE_COLORS } from '@shared/types';
-import { ChartSnapshotPayload } from '@shared/snapshot';
+import { ChartSnapshotPayload, snapshotDetailsMessage } from '@shared/snapshot';
 import ProductDetailModal from '../modals/ProductDetailModal';
 import SnapshotToolbar from './SnapshotToolbar';
 import { readSeriesVisibility, writeSeriesVisibility } from './seriesVisibility';
@@ -63,7 +63,7 @@ const StrikePriceDistribution: React.FC<StrikePriceDistributionProps> = ({ data,
 
   // 快照数据
   const [snapshotPayload, setSnapshotPayload] = useState<ChartSnapshotPayload<StrikePriceDistributionItem> | null>(null);
-  const snapshotProducts = snapshotPayload?.products ?? products;
+  const snapshotProducts = snapshotPayload ? snapshotPayload.products ?? [] : products;
   const effectiveData = snapshotPayload?.data || data;
   const categoryLabels = effectiveData.map(d => d.rangeLabel);
 
@@ -111,8 +111,9 @@ const StrikePriceDistribution: React.FC<StrikePriceDistributionProps> = ({ data,
       if (params.componentType !== 'series') return;
       const mapping = SERIES_TYPE_MAP[params.seriesName];
       if (!mapping) return;
-      if (snapshotPayload && snapshotPayload.detailsStatus !== 'embedded' && snapshotPayload.detailsStatus !== 'verified') {
-        setModalTitle('历史缓存缺失，无法显示产品明细');
+      const unavailableMessage = snapshotDetailsMessage(snapshotPayload);
+      if (unavailableMessage) {
+        setModalTitle(unavailableMessage);
         setModalProducts([]);
         setModalOpen(true);
         return;
@@ -276,7 +277,7 @@ const StrikePriceDistribution: React.FC<StrikePriceDistributionProps> = ({ data,
     };
 
     chart.setOption(option, true);
-  }, [effectiveData, loading, visibility]);
+  }, [effectiveData, loading, visibility, snapshotPayload, snapshotProducts]);
 
   useEffect(() => {
     const handleResize = () => instanceRef.current?.resize();

@@ -15,7 +15,7 @@
     "dev:client": "cd client && npm run dev",
     "dev:mcp": "cd mcp-server && npm run dev",
     "build": "cd client && npm run build",
-    "test": "tsx scripts/regression.ts",
+    "test": "tsx scripts/regression.ts && tsx scripts/snapshot-regression.ts",
     "migrate:snapshot-products": "tsx scripts/migrate-snapshot-product-archives.ts",
     "migrate:callprice-snapshot": "tsx scripts/migrate-callprice-snapshot.ts",
     "test:mcp-protocol": "node scripts/mcp-protocol-smoke.cjs",

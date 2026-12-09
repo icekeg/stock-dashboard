@@ -96,9 +96,13 @@ npm run start
 
 不传 `chartTypes` 时默认截取全部四类图表。
 
+一次调用只加载一批产品，统计数据和明细使用同一筛选集合。所有快照使用 v2 结构，引用 `data/snapshots/products/` 中的共享产品文件；四张图复用同一产品归档。产品归档先保存，再原子替换快照，避免自动任务写出仅有统计的旧格式文件。
+
 ### query_snapshot
 
 查询某只股票某个图表的快照。未提供 `date` 时返回最新快照。
+
+读取时解析并校验共享产品归档，返回 `products` 和 `detailsStatus`。旧格式返回 `legacy`，归档不可用返回 `unavailable`；不会用当前实时产品补充历史明细。旧快照的定向修复命令见根目录 `PROJECT_GUIDE.md`。
 
 输入：
 

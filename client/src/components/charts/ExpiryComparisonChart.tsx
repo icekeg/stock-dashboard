@@ -4,7 +4,7 @@ import { DerivativeProduct, ExpiryComparisonItem, ProductType } from '@shared/ty
 import { calcExpiryComparison } from '@shared/analytics';
 import ProductDetailModal, { ProductDetailGroup } from '../modals/ProductDetailModal';
 import SnapshotToolbar from './SnapshotToolbar';
-import { ChartSnapshotPayload } from '@shared/snapshot';
+import { ChartSnapshotPayload, snapshotDetailsMessage } from '@shared/snapshot';
 import {
   BAR_SERIES_INTERACTION,
   CategoryZoomRange,
@@ -66,9 +66,7 @@ const ExpiryComparisonChart: React.FC<Props> = ({
   const [modalGroups, setModalGroups] = useState<ProductDetailGroup[]>([]);
   const [snapshotPayload, setSnapshotPayload] = useState<ChartSnapshotPayload | null>(null);
 
-  const snapshotUnavailable = !!snapshotPayload
-    && snapshotPayload.detailsStatus !== 'embedded'
-    && snapshotPayload.detailsStatus !== 'verified';
+  const snapshotUnavailable = snapshotDetailsMessage(snapshotPayload);
   const effectiveProducts = snapshotPayload
     ? (snapshotUnavailable ? [] : (snapshotPayload.products ?? []))
     : products;
@@ -140,7 +138,7 @@ const ExpiryComparisonChart: React.FC<Props> = ({
       if (index === undefined) return;
       const date = dates[index];
       if (snapshotUnavailable) {
-        setModalTitle('历史缓存缺失，无法显示产品明细');
+        setModalTitle(snapshotUnavailable);
         setModalGroups([]);
         setModalOpen(true);
         return;
@@ -217,8 +215,8 @@ const ExpiryComparisonChart: React.FC<Props> = ({
         {latestPrice !== undefined && !manual && <span className="text-slate-500">默认 {latestPrice.toFixed(2)} ± 10</span>}
         {rangeError && <span className="text-red-300">{rangeError}</span>}
       </div>
-      {isEmpty && <div className="flex items-center justify-center text-slate-500 text-sm" style={{ height: 320 }}>暂无符合区间的到期数据</div>}
-      {snapshotUnavailable && <div className="flex items-center justify-center text-amber-300 text-sm" style={{ height: 320 }}>历史缓存缺失，无法显示产品明细</div>}
+      {isEmpty && !snapshotUnavailable && <div className="flex items-center justify-center text-slate-500 text-sm" style={{ height: 320 }}>暂无符合区间的到期数据</div>}
+      {snapshotUnavailable && <div className="flex items-center justify-center text-amber-300 text-sm" style={{ height: 320 }}>{snapshotUnavailable}</div>}
       <div ref={chartRef} style={{ width: '100%', height: 320, display: isEmpty ? 'none' : 'block' }} />
       <ProductDetailModal open={modalOpen} onClose={() => setModalOpen(false)} title={modalTitle} products={[]} category="warrant" groups={modalGroups} />
     </div>

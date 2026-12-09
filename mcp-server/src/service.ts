@@ -14,6 +14,7 @@ import {
   calcListingDateDistribution,
 } from '../../shared/analytics';
 import type { DerivativeProduct } from '../../shared/types';
+import { createSnapshotStore } from '../../server/src/services/snapshotStore';
 
 export const CHART_TYPES = ['callprice', 'strikeprice', 'warrantlisting', 'cbbclisting'] as const;
 export type ChartType = typeof CHART_TYPES[number];
@@ -61,6 +62,7 @@ function findProjectRoot(startDir: string): string {
 
 const PROJECT_ROOT = process.env.PROJECT_ROOT || findProjectRoot(process.cwd());
 const SNAPSHOTS_DIR = path.join(PROJECT_ROOT, 'data/snapshots');
+const snapshotStore = createSnapshotStore(PROJECT_ROOT);
 
 async function ensureSnapshotsDir(): Promise<void> {
   await fs.mkdir(SNAPSHOTS_DIR, { recursive: true });
@@ -162,34 +164,29 @@ function snapshotFilename(chartType: ChartType, underlying: string, date: string
 }
 
 export async function takeSnapshot(request: SnapshotRequest) {
-  await ensureSnapshotsDir();
   const date = request.date || todayString();
   if (!isIsoDate(date)) throw new Error('快照日期格式无效');
   const chartTypes = request.chartTypes?.length ? request.chartTypes : [...CHART_TYPES];
   const snapshots = [];
+  // Validate all targets before loading or writing anything.
+  for (const chartType of chartTypes) snapshotFilename(chartType, request.underlying, date);
+  const loaded = await loadAllData();
+  const filtered = applyFilters(loaded.products, request.underlying, request.osPctMin, request.osPctMax);
 
   for (const chartType of chartTypes) {
-    const result = await getChartData({
-      underlying: request.underlying,
-      chartType,
-      osPctMin: request.osPctMin,
-      osPctMax: request.osPctMax,
-    });
     const filename = snapshotFilename(chartType, request.underlying, date);
-    const filePath = path.resolve(SNAPSHOTS_DIR, filename);
-    const snapshot = {
+    await snapshotStore.save({
       chartType,
       underlying: normalizeUnderlying(request.underlying),
       timestamp: date,
       label: date,
       osPctMin: request.osPctMin ?? 0,
       osPctMax: request.osPctMax ?? 100,
-      data: result.data,
-      productCount: result.productCount,
-      dataDates: result.dataDates,
-    };
-    await fs.writeFile(filePath, JSON.stringify(snapshot, null, 2), 'utf-8');
-    snapshots.push({ chartType, filename, date, productCount: result.productCount });
+      data: computeChartData(chartType, filtered),
+      products: filtered,
+      dataDates: loaded.dataDates,
+    }, filename);
+    snapshots.push({ chartType, filename, date, productCount: filtered.length });
   }
 
   return { success: true, underlying: normalizeUnderlying(request.underlying), date, snapshots };
@@ -222,7 +219,7 @@ export async function querySnapshot(request: QuerySnapshotRequest) {
   const filePath = path.resolve(SNAPSHOTS_DIR, filename);
   if (path.dirname(filePath) !== path.resolve(SNAPSHOTS_DIR)) throw new Error('快照路径无效');
   try {
-    const content = JSON.parse(await fs.readFile(filePath, 'utf-8'));
+    const content = await snapshotStore.read(filename);
     return { success: true, filename, ...content };
   } catch (error: any) {
     if (error?.code === 'ENOENT') {

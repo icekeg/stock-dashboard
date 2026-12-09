@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import * as echarts from 'echarts';
 import { ListingDateDistributionItem, DerivativeProduct, ProductType, ProductCategory } from '@shared/types';
-import { ChartSnapshotPayload } from '@shared/snapshot';
+import { ChartSnapshotPayload, snapshotDetailsMessage } from '@shared/snapshot';
 import ProductDetailModal from '../modals/ProductDetailModal';
 import SnapshotToolbar from './SnapshotToolbar';
 import { readSeriesVisibility, writeSeriesVisibility } from './seriesVisibility';
@@ -59,7 +59,7 @@ const ListingDistributionWarrant: React.FC<Props> = ({ data, products = [], load
 
   // 快照状态
   const [snapshotPayload, setSnapshotPayload] = useState<ChartSnapshotPayload<ListingDateDistributionItem> | null>(null);
-  const snapshotProducts = snapshotPayload?.products ?? products;
+  const snapshotProducts = snapshotPayload ? snapshotPayload.products ?? [] : products;
   const effectiveData = snapshotPayload?.data || data;
   const categoryLabels = effectiveData.map(d => d.date);
 
@@ -113,8 +113,9 @@ const ListingDistributionWarrant: React.FC<Props> = ({ data, products = [], load
       if (sName === '认购证数量') { type = 'call'; typeLabel = '认购证'; }
       else if (sName === '认沽证数量') { type = 'put'; typeLabel = '认沽证'; }
       if (!type) return;
-      if (snapshotPayload && snapshotPayload.detailsStatus !== 'embedded' && snapshotPayload.detailsStatus !== 'verified') {
-        setModalTitle('历史缓存缺失，无法显示产品明细');
+      const unavailableMessage = snapshotDetailsMessage(snapshotPayload);
+      if (unavailableMessage) {
+        setModalTitle(unavailableMessage);
         setModalProducts([]);
         setModalOpen(true);
         return;
@@ -189,7 +190,7 @@ const ListingDistributionWarrant: React.FC<Props> = ({ data, products = [], load
 
     chart.setOption(option, true);
     chart.resize();
-  }, [effectiveData, loading, visibility, isEmpty]);
+  }, [effectiveData, loading, visibility, isEmpty, snapshotPayload, snapshotProducts]);
 
   useEffect(() => {
     const handleResize = () => instanceRef.current?.resize();

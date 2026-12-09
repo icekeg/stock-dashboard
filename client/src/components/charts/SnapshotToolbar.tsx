@@ -113,7 +113,7 @@ const SnapshotToolbar: React.FC<SnapshotToolbarProps> = ({
       >
         <option value="live">实时数据</option>
         {snapshots.map(s => (
-          <option key={s.filename} value={s.filename}>{s.label}{s.detailsStatus === 'missing' ? ' · 明细缺失' : ''}</option>
+          <option key={s.filename} value={s.filename}>{s.label}{s.detailsStatus === 'missing' ? ' · 缓存缺失' : s.detailsStatus === 'legacy' ? ' · 待修复' : s.detailsStatus === 'mismatch' ? ' · 统计不一致' : s.detailsStatus === 'unavailable' ? ' · 归档不可用' : ''}</option>
         ))}
       </select>
 

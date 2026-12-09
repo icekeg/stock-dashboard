@@ -1,6 +1,5 @@
 import path from 'path';
 import fs from 'fs/promises';
-import { createHash } from 'crypto';
 import dotenv from 'dotenv';
 import net from 'net';
 import express from 'express';
@@ -13,9 +12,9 @@ import { getLoadingStatus, fetchCBBCList, fetchWarrantList, forceDownloadCBBC, f
 import { isCacheValid, hasTodayCache } from './services/cacheService';
 import { parseCBBCcsv, parseWarrantCSV } from './services/csvParser';
 import { hongKongDateString, isIsoDate } from '../../shared/date';
-import { DerivativeProduct } from '../../shared/types';
 import { getUnderlyingPriceAtDates } from './services/underlyingPriceHistory';
 import { readHistoricalExpiryWarrants, syncHistoricalExpiryWarrants } from './services/historicalExpiryWarrantService';
+import { createSnapshotStore, isSnapshotFilename } from './services/snapshotStore';
 
 function findProjectRoot(startDir: string): string {
   let current = startDir;
@@ -232,26 +231,16 @@ app.get('/api/historical-expiry-warrants', async (req, res) => {
 
 // ========== 快照 API ==========
 const SNAPSHOTS_DIR = path.join(PROJECT_ROOT, 'data/snapshots');
-const PRODUCT_ARCHIVES_DIR = path.join(SNAPSHOTS_DIR, 'products');
+const snapshotStore = createSnapshotStore(PROJECT_ROOT);
 const CHART_TYPES = new Set(['callprice', 'strikeprice', 'warrantlisting', 'cbbclisting']);
 const UNDERLYING_PATTERN = /^[A-Za-z0-9]+$/;
-const SNAPSHOT_FILENAME_PATTERN = /^(callprice|strikeprice|warrantlisting|cbbclisting)_[A-Za-z0-9]+_\d{4}-\d{2}-\d{2}(?:T\d{2}-\d{2}-\d{2}-\d{3}Z)?\.json$/;
-const PRODUCT_ARCHIVE_FILENAME_PATTERN = /^products_[A-Za-z0-9]+_\d{4}-\d{2}-\d{2}_[a-f0-9]{16}\.json$/;
 
 function isSafeUnderlying(value: unknown): value is string {
   return typeof value === 'string' && UNDERLYING_PATTERN.test(value);
 }
 
 function isSafeSnapshotFilename(value: unknown): value is string {
-  if (typeof value !== 'string' || !SNAPSHOT_FILENAME_PATTERN.test(value)) return false;
-  const resolved = path.resolve(SNAPSHOTS_DIR, value);
-  return path.dirname(resolved) === path.resolve(SNAPSHOTS_DIR);
-}
-
-function isSafeProductArchiveFilename(value: unknown): value is string {
-  if (typeof value !== 'string' || !PRODUCT_ARCHIVE_FILENAME_PATTERN.test(value)) return false;
-  const resolved = path.resolve(PRODUCT_ARCHIVES_DIR, value);
-  return path.dirname(resolved) === path.resolve(PRODUCT_ARCHIVES_DIR);
+  return isSnapshotFilename(value);
 }
 
 function snapshotPath(filename: string): string {
@@ -262,38 +251,20 @@ async function ensureSnapshotsDir() {
   try { await fs.access(SNAPSHOTS_DIR); } catch { await fs.mkdir(SNAPSHOTS_DIR, { recursive: true }); }
 }
 
-async function ensureProductArchivesDir() {
-  await ensureSnapshotsDir();
-  try { await fs.access(PRODUCT_ARCHIVES_DIR); } catch { await fs.mkdir(PRODUCT_ARCHIVES_DIR, { recursive: true }); }
-}
-
-function productArchiveFilename(underlying: string, date: string, products: DerivativeProduct[]): string {
-  const digest = createHash('sha256').update(JSON.stringify(products)).digest('hex').slice(0, 16);
-  return `products_${underlying}_${date}_${digest}.json`;
-}
-
-async function writeProductArchive(underlying: string, date: string, products: DerivativeProduct[]): Promise<string> {
-  await ensureProductArchivesDir();
-  const filename = productArchiveFilename(underlying, date, products);
-  const filePath = path.resolve(PRODUCT_ARCHIVES_DIR, filename);
-  try {
-    await fs.access(filePath);
-  } catch {
-    await fs.writeFile(filePath, JSON.stringify({ archiveVersion: 1, underlying, sourceCacheDate: date, products }, null, 2));
-  }
-  return filename;
-}
-
 // 保存快照（每日唯一，同日覆盖）
 app.post('/api/snapshots', async (req, res) => {
   try {
-    const { chartType, underlying, timestamp, osPctMin, osPctMax, data, products } = req.body;
+    const { chartType, underlying, timestamp, osPctMin, osPctMax, data, products, dataDates, sourceCacheDate } = req.body;
     if (!CHART_TYPES.has(chartType) || !isSafeUnderlying(underlying) || !Array.isArray(data) || (products !== undefined && !Array.isArray(products))) {
       res.status(400).json({ error: '缺少必要字段' });
       return;
     }
     if (Array.isArray(products) && products.length > 20000) {
       res.status(400).json({ error: '产品记录数量超过限制' });
+      return;
+    }
+    if ((dataDates !== undefined && (!dataDates || !isIsoDate(dataDates.cbbc) || !isIsoDate(dataDates.warrant))) || (sourceCacheDate !== undefined && !isIsoDate(sourceCacheDate))) {
+      res.status(400).json({ error: '源数据日期无效' });
       return;
     }
     // 使用日期部分作为文件名（YYYY-MM-DD），同日同图表同股票覆盖
@@ -309,16 +280,7 @@ app.post('/api/snapshots', async (req, res) => {
       res.status(400).json({ error: '非法快照文件名' });
       return;
     }
-    await ensureSnapshotsDir();
-    const filePath = snapshotPath(filename);
-    let productArchive: string | undefined;
-    let detailsStatus: 'embedded' | 'missing' = 'missing';
-    if (Array.isArray(products)) {
-      productArchive = await writeProductArchive(underlying, dateStr, products as DerivativeProduct[]);
-      detailsStatus = 'embedded';
-    }
-    await fs.writeFile(filePath, JSON.stringify({
-      snapshotVersion: 2,
+    await snapshotStore.save({
       chartType,
       underlying,
       timestamp: dateStr,
@@ -326,12 +288,10 @@ app.post('/api/snapshots', async (req, res) => {
       osPctMin,
       osPctMax,
       data,
-      productArchive,
-      productCount: Array.isArray(products) ? products.length : 0,
-      sourceCacheDate: dateStr,
-      detailsStatus,
-      ...(detailsStatus === 'missing' ? { missingReason: '保存快照时未提供产品记录' } : {}),
-    }, null, 2));
+      products,
+      dataDates,
+      sourceCacheDate,
+    }, filename);
     res.json({ success: true, filename });
   } catch (error) {
     res.status(500).json({ error: (error as Error).message });
@@ -363,7 +323,7 @@ app.get('/api/snapshots', async (req, res) => {
           chartType: content.chartType,
           underlying: content.underlying,
           snapshotVersion: content.snapshotVersion,
-          detailsStatus: content.detailsStatus,
+          detailsStatus: content.snapshotVersion === 2 ? content.detailsStatus : 'legacy',
           productCount: content.productCount || 0,
         };
       } catch { return null; }
@@ -382,21 +342,7 @@ app.get('/api/snapshots/:filename', async (req, res) => {
       res.status(400).json({ error: '非法快照文件名' });
       return;
     }
-    const filePath = snapshotPath(req.params.filename);
-    const content = await fs.readFile(filePath, 'utf-8');
-    const snapshot = JSON.parse(content) as Record<string, any>;
-    if (snapshot.snapshotVersion === 2 && snapshot.productArchive && isSafeProductArchiveFilename(snapshot.productArchive)) {
-      try {
-        const archive = JSON.parse(await fs.readFile(path.resolve(PRODUCT_ARCHIVES_DIR, snapshot.productArchive), 'utf-8'));
-        snapshot.products = Array.isArray(archive.products) ? archive.products : [];
-      } catch {
-        snapshot.products = [];
-        snapshot.detailsStatus = 'unavailable';
-        snapshot.missingReason = '共享历史产品归档不存在';
-      }
-    } else if (snapshot.snapshotVersion === 2) {
-      snapshot.products = [];
-    }
+    const snapshot = await snapshotStore.read(req.params.filename);
     res.json(snapshot);
   } catch (error: any) {
     if (error.code === 'ENOENT') {

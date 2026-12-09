@@ -1,8 +1,7 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import * as echarts from 'echarts';
 import { CallPriceDistributionItem, DerivativeProduct, ProductType, TYPE_COLORS } from '@shared/types';
-import { ChartSnapshotPayload } from '@shared/snapshot';
-import { calcCallPriceDistribution, hasFixedCbbcCallPriceBins } from '@shared/analytics';
+import { ChartSnapshotPayload, snapshotDetailsMessage } from '@shared/snapshot';
 import ProductDetailModal from '../modals/ProductDetailModal';
 import SnapshotToolbar from './SnapshotToolbar';
 import { readSeriesVisibility, writeSeriesVisibility } from './seriesVisibility';
@@ -70,12 +69,8 @@ const CallPriceDistribution: React.FC<CallPriceDistributionProps> = ({
   // 快照数据（null = 使用实时数据）
   const [snapshotPayload, setSnapshotPayload] = useState<ChartSnapshotPayload<CallPriceDistributionItem> | null>(null);
   const snapshotData = snapshotPayload?.data ?? null;
-  const snapshotProducts = snapshotPayload?.products ?? products;
-  const effectiveData = React.useMemo(() => {
-    if (snapshotPayload?.snapshotVersion === 2) return snapshotData || data;
-    if (!snapshotPayload || !snapshotData || hasFixedCbbcCallPriceBins(snapshotData)) return snapshotData || data;
-    return products.length > 0 ? calcCallPriceDistribution(products) : data;
-  }, [data, products, snapshotData, snapshotPayload]);
+  const snapshotProducts = snapshotPayload ? snapshotPayload.products ?? [] : products;
+  const effectiveData = snapshotData ?? data;
   const categoryLabels = effectiveData.map(d => d.rangeLabel);
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -125,8 +120,9 @@ const CallPriceDistribution: React.FC<CallPriceDistributionProps> = ({
       if (sName === '牛证数量') { type = 'bull'; typeLabel = '牛证'; }
       else if (sName === '熊证数量') { type = 'bear'; typeLabel = '熊证'; }
       if (!type) return;
-      if (snapshotPayload && snapshotPayload.detailsStatus !== 'embedded' && snapshotPayload.detailsStatus !== 'verified') {
-        setModalTitle('历史缓存缺失，无法显示产品明细');
+      const unavailableMessage = snapshotDetailsMessage(snapshotPayload);
+      if (unavailableMessage) {
+        setModalTitle(unavailableMessage);
         setModalProducts([]);
         setModalOpen(true);
         return;
@@ -276,7 +272,7 @@ const CallPriceDistribution: React.FC<CallPriceDistributionProps> = ({
     };
 
     chart.setOption(option, true);
-  }, [effectiveData, cbbcDisabled, loading, visibility]);
+  }, [effectiveData, cbbcDisabled, loading, visibility, snapshotPayload, snapshotProducts]);
 
   useEffect(() => {
     const handleResize = () => instanceRef.current?.resize();

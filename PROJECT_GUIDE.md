@@ -39,7 +39,7 @@ Bitcoin 页面
   -> ECharts AHR999 日线曲线
 ```
 
-历史模式改为调用 `/api/cbbc/history/:month` 和 `/api/warrant/history/:month`，后端从 HKEX 月度 ZIP 解压并缓存。MCP Server 复用 `hkexService` 和 `shared/analytics`，直接写入 `data/snapshots/`。
+历史模式改为调用 `/api/cbbc/history/:month` 和 `/api/warrant/history/:month`，后端从 HKEX 月度 ZIP 解压并缓存。MCP Server 复用 `hkexService` 和 `shared/analytics`，通过与 HTTP API 共用的 `snapshotStore` 保存 v2 快照及共享产品归档。
 
 ## 每日数据拉取机制
 
@@ -55,12 +55,29 @@ daily-task.ts
   -> 写入 data/cache/cbbc_YYYY-MM-DD.csv、warrant_YYYY-MM-DD.csv
   -> 解析并更新内存缓存
   -> takeSnapshot({ underlying: '00700' })
-  -> 写入 data/snapshots/*_00700_YYYY-MM-DD.json（四类图表）
+  -> 从同一批产品生成四类图表统计
+  -> 写入 data/snapshots/products/ 共享产品归档
+  -> 原子写入 data/snapshots/*_00700_YYYY-MM-DD.json（v2，包含归档引用）
 ```
 
 这里的 `refreshData('all')` 会跳过内存缓存和本地文件 TTL，直接从 HKEX 下载两类 CSV；`takeSnapshot` 随后再次读取已更新的数据并覆盖当天同股票、同图表的快照。脚本在周末/假期以退出码 0 跳过，下载或快照失败以退出码 1 结束。
 
 如果没有运行每日任务，页面访问仍可按需拉取：`GET /api/cbbc/list` 和 `GET /api/warrant/list` 走内存缓存（30 分钟）→ 本地 CSV（文件修改时间 2 天内）→ HKEX 下载；网络失败时会尝试使用过期 CSV。`POST /api/force-download` 是前端手动入口，但当前实现仅在当天 CBBC 或 Warrant 缓存缺失时下载。
+
+### 旧格式快照修复
+
+在工程根目录运行下列命令。默认只预演；加 `--apply` 后才备份并写入。可使用 `--underlying`、`--from`、`--to` 限定目标。
+
+```powershell
+npm run migrate:snapshot-products -- --underlying 00700 --from 2026-12-02 --to 2026-12-09
+npm run migrate:snapshot-products -- --underlying 00700 --from 2026-12-02 --to 2026-12-09 --apply
+```
+
+脚本按快照记录的源缓存日期（旧快照缺省为快照日期）读取产品，以原正股和街货率条件重算。只有统计一致才标记 `verified` 并关联归档；统计数据始终保留。缺少缓存标记 `missing`，统计不一致标记 `mismatch`。已处理的 `missing`/`mismatch` 与有效 v2 快照均跳过，避免全量重复迁移把有效历史明细降级。
+
+原始文件和修复报告保存在 `data/snapshots/backups/repair-*/`，与缓存一起被 Git 忽略。回滚时按报告将备份 JSON 恢复到 `data/snapshots/` 对应文件名。现有有效 v2 归档在 CSV 删除后仍可独立读取。
+
+MCP 保存的 `dataDates` 表示两类数据的实际来源日期；仅两者相同时填写 `sourceCacheDate`。手动保存 API 支持可选的 `dataDates` / `sourceCacheDate`，未提供来源时不以显示日期冒充来源日期。
 
 ## 目录职责
 
